@@ -148,7 +148,18 @@ def test_fonte_fora_do_ar_o_check_termina_curto_e_o_sync_do_plano_acusa(
 ) -> None:
     """27 URLs, fonte fora do ar: o ``check`` gasta duas sondas, não 27."""
     chamadas: list[str] = []
-    _usar(monkeypatch, _fora_do_ar(chamadas))
+    relogio = {"agora": 0.0}
+    fora = _fora_do_ar(chamadas)
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        try:
+            return fora(request)
+        finally:
+            # cada chamada "custa" metade do timeout da sonda (2 tentativas = 30 s)
+            relogio["agora"] += plugin.PROBE_TIMEOUT / plugin.PROBE_ATTEMPTS
+
+    _usar(monkeypatch, handler)
+    monkeypatch.setattr(fetcher, "_clock", lambda: relogio["agora"])
     entries = list_datasets("bdmep", today=dt.date(2026, 11, 28))
     assert len(entries) == 27
 
@@ -159,7 +170,8 @@ def test_fonte_fora_do_ar_o_check_termina_curto_e_o_sync_do_plano_acusa(
         i.reason.startswith("metadata-unavailable: fonte inacessível")
         for i in plano.items
     )
-    # a 1a sonda deixa o host sob suspeita, a 2a confirma; as outras 25 não sondam
+    # a 1a sonda deixa o host sob suspeita, a 2a (30 s depois) confirma; as outras
+    # 25 não sondam
     assert chamadas == ["HEAD"] * (2 * plugin.PROBE_ATTEMPTS)
 
     # o sync do plano acusa cada arquivo; sem memória de host, cada um gasta o
