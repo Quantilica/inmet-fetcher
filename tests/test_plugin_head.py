@@ -146,7 +146,7 @@ def test_fonte_fora_do_ar_falha_o_sync_sem_tentar_o_download(
 def test_fonte_fora_do_ar_o_check_termina_curto_e_o_sync_do_plano_acusa(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """27 URLs, fonte fora do ar: o ``check`` gasta um orçamento, não 27."""
+    """27 URLs, fonte fora do ar: o ``check`` gasta duas sondas, não 27."""
     chamadas: list[str] = []
     _usar(monkeypatch, _fora_do_ar(chamadas))
     entries = list_datasets("bdmep", today=dt.date(2026, 11, 28))
@@ -159,11 +159,33 @@ def test_fonte_fora_do_ar_o_check_termina_curto_e_o_sync_do_plano_acusa(
         i.reason.startswith("metadata-unavailable: fonte inacessível")
         for i in plano.items
     )
-    assert chamadas == ["HEAD"] * plugin.PROBE_ATTEMPTS
+    # a 1a sonda deixa o host sob suspeita, a 2a confirma; as outras 25 não sondam
+    assert chamadas == ["HEAD"] * (2 * plugin.PROBE_ATTEMPTS)
 
-    # o sync do plano acusa cada arquivo, também sem gastar o orçamento de novo
+    # o sync do plano acusa cada arquivo; sem memória de host, cada um gasta o
+    # próprio orçamento curto (e nenhum tenta o download)
     chamadas.clear()
     a_baixar = [fetcher.entry_from_plan(dict(i.entry)) for i in plano.items]
     done, total, errors = fetcher.download_datasets(a_baixar, tmp_path, workers=1)
     assert (done, total, len(errors)) == (0, 27, 27)
-    assert chamadas == ["HEAD"] * plugin.PROBE_ATTEMPTS
+    assert all("fonte inacessível" in msg for _, msg in errors)
+    assert chamadas == ["HEAD"] * (27 * plugin.PROBE_ATTEMPTS)
+
+
+def test_soluco_de_conexao_nao_derruba_o_check(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Só a 1a sonda não conecta: as demais URLs recebem veredito de verdade."""
+    chamadas: list[str] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        chamadas.append(request.method)
+        if len(chamadas) <= plugin.PROBE_ATTEMPTS:
+            raise httpx2.ConnectError("soluço", request=request)
+        return httpx2.Response(200, headers={"Content-Length": "10"})
+
+    _usar(monkeypatch, handler)
+    entries = list_datasets("bdmep", today=dt.date(2026, 11, 28))[:5]
+    plano = fetcher.check_datasets(entries, tmp_path, workers=1)
+    assert plano.items[0].reason.startswith("metadata-unavailable")
+    assert [i.reason for i in plano.items[1:]] == ["not-present"] * 4

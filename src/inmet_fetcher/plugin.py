@@ -17,12 +17,13 @@ from .storage import DataRepository
 # ``check``): orçamento curto, bem menor que o do download (180 s e 5 tentativas
 # por padrão no cliente do host, ajustáveis por ``QUANTILICA_HTTP_*``; um valor
 # menor no ambiente prevalece). Com a fonte fora do ar, cada URL gastava 5 x 180 s
-# no HEAD do ``check`` (27 URLs levaram 82 minutos) e o mesmo no ``sync``, mais o
-# download. Agora o HEAD desiste em ~1 min e, se nem a conexão se faz, o arquivo
-# falha (no ``sync``) ou sai como ``download`` com motivo "fonte inacessível" (no
-# ``check``) sem tentar mais nada; o host que não conectou é lembrado na mesma
-# execução. O orçamento do download não muda. O host (``quantilica-cli`` >= 0.30.2)
-# aplica estes valores em todo HEAD de frescor.
+# no HEAD do ``check`` e o mesmo no ``sync``, mais o download. Agora o HEAD desiste
+# em ~1 min e, se nem a conexão se faz, o arquivo falha (no ``sync``) ou sai como
+# ``download`` com motivo "fonte inacessível" (no ``check``) sem tentar mais nada.
+# No ``check`` o host só é dado como fora do ar depois de confirmado por uma
+# segunda sonda (um soluço não derruba o plano). O orçamento do download não
+# muda. O host (``quantilica-cli`` >= 0.30.2) aplica estes valores em todo HEAD
+# de frescor.
 PROBE_TIMEOUT = 30.0
 PROBE_ATTEMPTS = 2
 PROBE_RETRY_DELAY = 1.0
