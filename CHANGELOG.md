@@ -5,6 +5,16 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Corrigido
+
+- `check`: com a fonte fora do ar, o HEAD de frescor do `check` (o modo de plano) ainda usava o orçamento cheio do host (5 tentativas de 180 s por URL): no incidente de 28/11 o `check` levou 82 minutos só nessa fase (27 URLs). Agora o `check` também usa o orçamento curto do HEAD (`PROBE_TIMEOUT` = 30 s, `PROBE_ATTEMPTS` = 2, `PROBE_RETRY_DELAY` = 1 s; um valor menor em `QUANTILICA_HTTP_*` prevalece) e, se nem a conexão se estabelece, o item sai `download` com motivo `metadata-unavailable: fonte inacessível (...)`, sem gastar mais nada; o host que não conectou é lembrado na execução, então as demais URLs falham na hora. Com a fonte fora do ar o `check` de 27 URLs passa de ~82 minutos para cerca de 1 minuto (um orçamento de 2 x 30 s por thread), e o `sync --from-plan` seguinte acusa cada arquivo como erro, também sem gastar o orçamento do download. O orçamento do download não muda.
+
+### Alterado
+
+- O orçamento do HEAD passa a ser declarado no construtor do `FetcherApp` (`probe_timeout`, `probe_attempts`, `probe_retry_delay`, `probe_fail_fast_on_connect`) e aplicado pelo host em todo HEAD de frescor, no `sync` e no `check`; a sobrescrita do método privado `_safe_head_date` e o cliente próprio do plugin saem. O comportamento do `sync` da 0.8.0 se mantém. Requer `quantilica-cli>=0.30.2` como host (o piso do grupo `dev` sobe de 0.30.0 para 0.30.2).
+
 ## [0.8.0] - 2026-11-28
 
 ### Corrigido
