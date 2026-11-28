@@ -7,6 +7,8 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [0.8.1] - 2026-11-28
+
 ### Corrigido
 
 - `check`: o HEAD de frescor do `check` (o modo de plano) usava o orçamento cheio do host (5 tentativas de 180 s por URL), então com a fonte fora do ar a fase de `check` levava muito mais de uma hora. Agora o `check` também usa o orçamento curto do HEAD (`PROBE_TIMEOUT` = 30 s, `PROBE_ATTEMPTS` = 2, `PROBE_RETRY_DELAY` = 1 s; um valor menor em `QUANTILICA_HTTP_*` prevalece). Se nem a conexão se estabelece, o item sai `download` com motivo `metadata-unavailable: fonte inacessível (...)`. O host só é dado como fora do ar no `check` depois de confirmado por uma segunda sonda que começou depois da primeira falha e pelo menos o timeout da sonda depois do início da que abriu a suspeita (um soluço curto de rede não condena a fonte); a partir daí, nessa execução, as demais URLs falham na hora. Com a fonte fora do ar o `check` gasta cerca de duas rodadas do orçamento da sonda por thread, e o `sync --from-plan` seguinte acusa cada arquivo como erro, sem tentar o download. O orçamento do download não muda.
