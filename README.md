@@ -25,49 +25,62 @@ O **inmet-fetcher** é um pacote do ecossistema Quantilica para acessar dados hi
 ## Instalação
 
 ```bash
-pip install git+https://github.com/Quantilica/inmet-fetcher.git
+# Via CLI unificada (somente coleta)
+quantilica install inmet
+
+# Com suporte a leitura, DataFrames e conversão para o lake (Polars / quantilica-analytics)
+quantilica install inmet --extra analysis
+
+# Ou como biblioteca no seu projeto
+uv add inmet-fetcher --index https://index.quantilica.com/simple/
+uv add 'inmet-fetcher[analysis]' --index https://index.quantilica.com/simple/
 ```
 
 ---
 
 ## CLI
 
-O pacote instala o comando `inmet-fetcher` com três subcomandos: `sync`, `read` e `stations`.
+O pacote integra-se à CLI unificada (`quantilica inmet`) e também instala o binário `inmet-fetcher` (que exige o host `quantilica-cli` instalado). Estão disponíveis cinco subcomandos: `sync`, `check`, `list`, `convert` e `pipeline`. O diretório de saída padrão é `/data/inmet`.
 
-### `inmet-fetcher sync` — Baixar dados
-
-```bash
-# Um ano
-inmet-fetcher sync 2023 -o ./dados
-
-# Intervalo de anos
-inmet-fetcher sync 2018:2023 -o ./dados
-
-# Múltiplos anos/intervalos, 8 downloads paralelos
-inmet-fetcher sync 2010 2015 2020:2023 -o ./dados --workers 8
-
-# Sem anos, sincroniza todos os anos disponíveis
-inmet-fetcher sync -o ./dados
-```
-
-### `inmet-fetcher read` — Ler e exportar
+### `sync` — Baixar dados
 
 ```bash
-# Exportar tudo em Parquet
-inmet-fetcher read -o ./dados --save-as dados.parquet
+# Baixar o grupo bdmep (dados das estações do INMET-BDMEP)
+quantilica inmet sync bdmep -o ./dados
 
-# Filtrar por UF e ano, exportar CSV
-inmet-fetcher read -o ./dados --years 2022:2023 --uf SP,RJ --save-as sp_rj.csv --format csv
+# Sincronizar com 8 downloads paralelos
+inmet-fetcher sync bdmep -o ./dados --workers 8
 
-# Filtrar por estação e período
-inmet-fetcher read -o ./dados --station A701 --start 2020-01-01 --end 2020-12-31 --save-as a701.parquet
+# Sem argumentos de grupo, sincroniza todos os grupos disponíveis
+quantilica inmet sync -o ./dados
+
+# Listar arquivos sem baixar
+quantilica inmet sync bdmep -o ./dados --dry-run
 ```
 
-### `inmet-fetcher stations` — Catálogo de estações
+### `list` e `check` — Inspecionar grupos e verificar atualizações
 
 ```bash
-inmet-fetcher stations -o ./dados --save-as estacoes.csv
+# Listar grupos disponíveis
+quantilica inmet list
+
+# Verificar arquivos pendentes ou desatualizados em relação à fonte
+quantilica inmet check bdmep -o ./dados
 ```
+
+### `convert` e `pipeline` — Exportar para o lake Parquet
+
+A conversão para Parquet particionado por ano (`ano=<ano>`) requer o extra `analysis`:
+
+```bash
+# Converter arquivos ZIP brutos para o lake Hive
+quantilica inmet convert -i ./dados --lake ./lake
+
+# Baixar e converter em sequência
+quantilica inmet pipeline bdmep -o ./dados --lake ./lake
+```
+
+Para leitura filtrada por UF, estação ou período em memória e consulta ao catálogo de estações, utilize a API Python (`inmet.read(...)` e `inmet.read_stations(...)`) abaixo.
 
 ---
 
@@ -108,6 +121,14 @@ print(estacoes.select("codigo_wmo", "estacao", "uf", "latitude", "longitude"))
 
 | Coluna | Descrição |
 | :--- | :--- |
+| `regiao` | Região geográfica da estação |
+| `uf` | Unidade Federativa |
+| `estacao` | Nome da Estação |
+| `codigo_wmo` | Código WMO da Estação |
+| `latitude` | Latitude da Estação (graus decimais) |
+| `longitude` | Longitude da Estação (graus decimais) |
+| `altitude` | Altitude (m) |
+| `data_fundacao` | Data de fundação da estação (`Datetime`, sem fuso) |
 | `data_hora` | Data e hora em UTC (`Datetime`, fuso UTC) |
 | `precipitacao` | Precipitação Total (mm) |
 | `pressao_atmosferica` | Pressão ao Nível da Estação (mB) |
@@ -118,15 +139,14 @@ print(estacoes.select("codigo_wmo", "estacao", "uf", "latitude", "longitude"))
 | `temperatura_orvalho` | Temperatura Ponto de Orvalho (°C) |
 | `temperatura_maxima` | Temperatura Máxima (°C) |
 | `temperatura_minima` | Temperatura Mínima (°C) |
+| `temperatura_orvalho_maxima` | Temperatura Máxima do Ponto de Orvalho (°C) |
+| `temperatura_orvalho_minima` | Temperatura Mínima do Ponto de Orvalho (°C) |
+| `umidade_relativa_maxima` | Umidade Relativa Máxima do Ar (%) |
+| `umidade_relativa_minima` | Umidade Relativa Mínima do Ar (%) |
 | `umidade_relativa` | Umidade Relativa do Ar (%) |
-| `vento_velocidade` | Velocidade do Vento (m/s) |
-| `vento_rajada` | Rajada Máxima (m/s) |
 | `vento_direcao` | Direção do Vento (°) |
-| `estacao` | Nome da Estação |
-| `codigo_wmo` | Código WMO da Estação |
-| `uf` | Unidade Federativa |
-| `latitude` / `longitude` | Coordenadas geográficas |
-| `altitude` | Altitude (m) |
+| `vento_rajada` | Rajada Máxima (m/s) |
+| `vento_velocidade` | Velocidade do Vento (m/s) |
 
 ---
 
