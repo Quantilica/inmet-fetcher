@@ -7,6 +7,10 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Alterado
+
+- Piso de `quantilica-analytics` no extra `analysis` sobe de 0.5.0 para 0.16.0: o código usa a API de lake das versões recentes (`origin_matches`, `LakeWriter`), que o piso antigo não garantia.
+
 ## [0.8.1] - 2026-11-28
 
 ### Corrigido
