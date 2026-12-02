@@ -197,10 +197,11 @@ def _station_frame(text: str, drop_empty: bool = True) -> pl.DataFrame:
         if raw[column].drop_nulls().str.strip_chars().ne("").any():
             raise ValueError(f"Coluna sem nome com valores: {column!r}")
     named = [c for c in raw.columns if c.strip()]
-    mapping = {c: _rename_col(c) for c in named}
-    unknown = [c for c, v in mapping.items() if v is None]
+    found = {c: _rename_col(c) for c in named}
+    unknown = [c for c, v in found.items() if v is None]
     if unknown:
         raise ValueError(f"Cabeçalhos não reconhecidos: {unknown}")
+    mapping = {c: v for c, v in found.items() if v is not None}
     expected = {"data", "hora", *_MEASURE_COLS}
     mapped = list(mapping.values())
     if len(set(mapped)) != len(mapped) or set(mapped) != expected:
@@ -279,7 +280,12 @@ def _latest_member_per_station(
                 f"Estação {code} com mais de um arquivo e sem período distinto: "
                 f"{[name for name, _ in items]}"
             )
-        kept.append(max(zip(ends, items, strict=True), key=lambda pair: pair[0])[1])
+        dated = [
+            (end, item)
+            for end, item in zip(ends, items, strict=True)
+            if end is not None
+        ]
+        kept.append(max(dated, key=lambda pair: pair[0])[1])
     return kept
 
 
