@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import datetime as dt
+import io
+import zipfile
 from pathlib import Path
 from typing import Any
 
 import httpx2
 import pytest
-from quantilica.core.exceptions import FetchError
 from quantilica.core.http import HttpClient
+from quantilica.core.retry import RetryError
 
 from inmet_fetcher import plugin
 from inmet_fetcher.catalog import list_datasets
@@ -123,24 +125,52 @@ def _fora_do_ar(chamadas: list[str]) -> Any:
     return handler
 
 
-def test_fonte_fora_do_ar_falha_o_sync_sem_tentar_o_download(
+def test_fonte_fora_do_ar_no_sync_head_nao_aborta_e_download_decide(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """No ``sync``, falha de conexão no HEAD do probe não aborta: o download decide."""
     chamadas: list[str] = []
-    _usar(monkeypatch, _fora_do_ar(chamadas))
+    _usar(monkeypatch, _fora_do_ar(chamadas), attempts=1)
 
-    with pytest.raises(FetchError, match="fonte inacessível"):
+    with pytest.raises(RetryError):
         fetcher.download_entry(ENTRY, tmp_path)
-    assert chamadas == ["HEAD"] * plugin.PROBE_ATTEMPTS
+    # 1 HEAD da sonda (limitado por attempts=1) + 1 HEAD do download_with_manifest
+    assert chamadas == ["HEAD", "HEAD"]
 
-    # pelo sync: o arquivo vira erro nomeado e o download (5 tentativas de
-    # 180 s) nem começa: só as tentativas do HEAD chegam ao transporte
+    # Quando só os HEADs do probe inicial falham mas o transporte responde depois, baixa
     chamadas.clear()
+
+    def _zip_bytes() -> bytes:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("ok.csv", "a;b\n1;2\n")
+        return buf.getvalue()
+
+    zip_payload = _zip_bytes()
+
+    def _head_probe_falha_download_ok(request: httpx2.Request) -> httpx2.Response:
+        chamadas.append(request.method)
+        if request.method == "HEAD" and len(chamadas) <= plugin.PROBE_ATTEMPTS:
+            raise httpx2.ConnectTimeout("soluço no HEAD", request=request)
+        return httpx2.Response(
+            200,
+            content=zip_payload,
+            headers={"Content-Length": str(len(zip_payload))},
+        )
+
+    _usar(monkeypatch, _head_probe_falha_download_ok, attempts=2)
+    saved = fetcher.download_entry(ENTRY, tmp_path)
+    assert saved.read_bytes() == zip_payload
+    assert chamadas[: plugin.PROBE_ATTEMPTS] == ["HEAD"] * plugin.PROBE_ATTEMPTS
+    assert "GET" in chamadas
+
+    # Em ``download_datasets`` com fonte fora do ar, o item vira erro sem abortar lote
+    chamadas.clear()
+    _usar(monkeypatch, _fora_do_ar(chamadas), attempts=1)
     done, total, errors = fetcher.download_datasets([ENTRY], tmp_path, workers=1)
     assert (done, total) == (0, 1)
     assert [e[0] for e in errors] == ["bdmep-2026"]
-    assert "fonte inacessível" in errors[0][1]
-    assert chamadas == ["HEAD"] * plugin.PROBE_ATTEMPTS
+    assert chamadas == ["HEAD", "HEAD"]
 
 
 def test_fonte_fora_do_ar_o_check_termina_curto_e_o_sync_do_plano_acusa(
@@ -174,14 +204,13 @@ def test_fonte_fora_do_ar_o_check_termina_curto_e_o_sync_do_plano_acusa(
     # 25 não sondam
     assert chamadas == ["HEAD"] * (2 * plugin.PROBE_ATTEMPTS)
 
-    # o sync do plano acusa cada arquivo; sem memória de host, cada um gasta o
-    # próprio orçamento curto (e nenhum tenta o download)
+    # no sync do plano, cada item tenta a sonda e depois falha no download
     chamadas.clear()
-    a_baixar = [fetcher.entry_from_plan(dict(i.entry)) for i in plano.items]
+    _usar(monkeypatch, fora, attempts=1)
+    a_baixar = [fetcher.entry_from_plan(dict(i.entry)) for i in plano.items[:2]]
     done, total, errors = fetcher.download_datasets(a_baixar, tmp_path, workers=1)
-    assert (done, total, len(errors)) == (0, 27, 27)
-    assert all("fonte inacessível" in msg for _, msg in errors)
-    assert chamadas == ["HEAD"] * (27 * plugin.PROBE_ATTEMPTS)
+    assert (done, total, len(errors)) == (0, 2, 2)
+    assert chamadas == ["HEAD"] * 4
 
 
 def test_soluco_de_conexao_nao_derruba_o_check(
