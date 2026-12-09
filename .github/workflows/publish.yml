@@ -1,5 +1,13 @@
 name: Release to GitHub & Notify Index
 
+# Dois jobs, para que o token de escrita nunca esteja no job que compila:
+#   build    compila, extrai o Core Metadata (PEP 658) e atesta a procedência
+#            (SLSA); só lê o repositório, mas pede o token OIDC e escreve a
+#            atestação;
+#   release  só baixa os artefatos e cria a release (contents: write).
+# Verificar um wheel baixado da release:
+#   gh attestation verify <wheel> --repo Quantilica/<repositório>
+
 on:
   push:
     tags:
@@ -9,11 +17,13 @@ permissions:
   contents: read
 
 jobs:
-  release:
-    name: Create Release & Dispatch
+  build:
+    name: Build & attest
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+      id-token: write
+      attestations: write
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,11 +38,67 @@ jobs:
       - name: Build sdist and wheel
         run: uv build
 
+      # PEP 658: o METADATA de cada wheel vai para a release como
+      # `<wheel>.metadata`, no endereço do wheel + ".metadata"; o índice
+      # (quantilica-index) o anuncia em `data-core-metadata` e o uv resolve sem
+      # baixar o wheel inteiro.
+      - name: Extract core metadata (PEP 658)
+        shell: python
+        run: |
+          import glob
+          import sys
+          import zipfile
+
+          wheels = sorted(glob.glob("dist/*.whl"))
+          if not wheels:
+              sys.exit("nenhum wheel em dist/")
+          for wheel in wheels:
+              with zipfile.ZipFile(wheel) as z:
+                  alvos = [
+                      n for n in z.namelist()
+                      if n.count("/") == 1 and n.endswith(".dist-info/METADATA")
+                  ]
+                  if len(alvos) != 1:
+                      sys.exit(f"{wheel}: esperava um .dist-info/METADATA, achei {len(alvos)}")
+                  with open(wheel + ".metadata", "wb") as f:
+                      f.write(z.read(alvos[0]))
+              print(f"{wheel}.metadata")
+
+      # Atestação de procedência (SLSA) do wheel e do sdist, assinada pela
+      # identidade OIDC deste workflow e gravada no repositório.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.whl
+            dist/*.tar.gz
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Create Release & Dispatch
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           files: |
             dist/*.whl
+            dist/*.whl.metadata
             dist/*.tar.gz
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
