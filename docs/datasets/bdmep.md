@@ -142,6 +142,7 @@ As descrições vêm dos cabeçalhos dos próprios CSV do INMET (conferidos nos 
 - **Ano corrente parcial.** O ZIP do ano corrente cobre só até a data de corte; não compare totais anuais do ano em curso com os de anos fechados.
 - **Cobertura desigual.** O número de estações varia muito por ano (5 em 2000 e de 565 a 592 nos demais anos da amostra); séries de médias do país mudam de composição.
 - Conferências feitas em 2026-11-09, com o fetcher 0.6.2, sobre uma amostra de quatro anos convertida localmente.
+- Tipos conferidos em 2026-12-17, lendo todos os 27 ZIPs vigentes (2000 a 2026) com o contrato: 75.830.724 linhas, as mesmas do lake anterior, e nenhum valor fora do formato; nos anos de 2000, 2018, 2019 e 2026 convertidos, cada valor numérico e cada instante é igual ao do lake anterior.
 
 ## Exemplos
 
