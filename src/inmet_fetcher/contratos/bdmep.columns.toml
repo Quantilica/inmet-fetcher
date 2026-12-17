@@ -1,0 +1,259 @@
+# Contrato de colunas do dataset inmet/bdmep.
+# Lido por inmet_fetcher.lake.contrato(); descreve as observações horárias do BDMEP (ZIP anual com um CSV
+# por estação, Latin-1, ponto e vírgula, vírgula decimal) e o Parquet tipado que o conversor grava.
+# O conversor lê tudo como texto, junta "Data" e "Hora UTC" em um instante ISO (a fonte os separa; os formatos
+# mudam em 2019) e repete os oito metadados do topo do CSV em cada linha da estação; o resto vem do contrato.
+# Valor ausente: -9999 até 2018 e campo vazio desde 2019. O -9999 é a convenção de vazio da fonte nas medidas
+# (nenhuma medida tem -9999 como valor real: é sentinela de nulo, sem outro significado). Qualquer outro texto
+# que não seja número faz a conversão do ano falhar (max_invalid_frac = 0, como o conversor anterior).
+
+[dataset]
+id = "bdmep"
+contract_version = 2
+colunas_extras = "erro"
+max_invalid_frac = 0.0
+
+
+[[coluna]]
+nome = "codigo_wmo"
+nome_na_fonte = ["CODIGO (WMO):"]
+tipo = "string"
+obrigatoria = true
+chave_cruzamento = true
+descricao = "Código da estação meteorológica (WMO/INMET, por exemplo A001 ou B804), que identifica a estação junto com a hora da observação."
+
+[[coluna]]
+nome = "nome_estacao"
+nome_na_fonte = ["ESTACAO:", "ESTAÇÃO:"]
+tipo = "string"
+obrigatoria = true
+descricao = "Nome da estação meteorológica, como o INMET o escreve no cabeçalho do arquivo."
+
+[[coluna]]
+nome = "sigla_uf"
+nome_na_fonte = ["UF:"]
+tipo = "string"
+obrigatoria = true
+descricao = "Sigla da unidade da federação da estação."
+
+[[coluna]]
+nome = "sigla_regiao"
+nome_na_fonte = ["REGIAO:", "REGIÃO:", "REGI?O:"]
+tipo = "string"
+obrigatoria = true
+descricao = "Sigla da região do país da estação: N, NE, CO, SE ou S. O cabeçalho de 2019 vem com o acento corrompido (\"REGI?O\")."
+
+[[coluna]]
+nome = "latitude"
+nome_na_fonte = ["LATITUDE:"]
+tipo = "float64"
+separador_decimal = ","
+unidade = "graus"
+obrigatoria = true
+descricao = "Latitude da estação, em graus decimais (negativa ao sul do Equador). Pode variar levemente de um ano para o outro, pois o INMET recalcula as coordenadas."
+
+[[coluna]]
+nome = "longitude"
+nome_na_fonte = ["LONGITUDE:"]
+tipo = "float64"
+separador_decimal = ","
+unidade = "graus"
+obrigatoria = true
+descricao = "Longitude da estação, em graus decimais (negativa a oeste de Greenwich)."
+
+[[coluna]]
+nome = "altitude"
+nome_na_fonte = ["ALTITUDE:"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["F", "NULL"]
+unidade = "m"
+obrigatoria = true
+descricao = "Altitude da estação acima do nível do mar. Nula quando o arquivo não traz número: a fonte escreve F (51 arquivos) ou NULL (4 arquivos) nesse campo, sem explicar, e os dois viram nulo."
+
+[[coluna]]
+nome = "data_fundacao"
+nome_na_fonte = ["DATA DE FUNDACAO:", "DATA DE FUNDAÇÃO:", "DATA DE FUNDAÇÃO (YYYY-MM-DD):"]
+tipo = "date"
+formato = "ymd"
+obrigatoria = true
+descricao = "Data de fundação da estação. A fonte a escreve como AAAA-MM-DD até 2018 e como DD/MM/AA (ano de dois dígitos) depois; o conversor normaliza o ano de dois dígitos para ISO antes do contrato (00 a 68 valem 2000 a 2068; 69 a 99, 1969 a 1999)."
+
+[[coluna]]
+nome = "data_hora_observacao"
+nome_na_fonte = ["Data Hora UTC"]
+tipo = "timestamp_utc"
+formato = "iso"
+obrigatoria = true
+chave_cruzamento = true
+descricao = "Instante da observação, em UTC. A fonte traz data e hora em duas colunas (AAAA-MM-DD e HH:MM até 2018; AAAA/MM/DD e HHMM UTC desde 2019); o conversor as junta em um instante ISO."
+
+[[coluna]]
+nome = "precipitacao_total"
+nome_na_fonte = ["PRECIPITAÇÃO TOTAL, HORÁRIO (mm)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "mm"
+obrigatoria = true
+descricao = "Precipitação total na hora."
+
+[[coluna]]
+nome = "pressao_atmosferica"
+nome_na_fonte = ["PRESSAO ATMOSFERICA AO NIVEL DA ESTACAO, HORARIA (mB)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "mB"
+obrigatoria = true
+descricao = "Pressão atmosférica ao nível da estação na hora, em milibares (equivale a hectopascal)."
+
+[[coluna]]
+nome = "pressao_atmosferica_maxima"
+nome_na_fonte = ["PRESSÃO ATMOSFERICA MAX.NA HORA ANT. (AUT) (mB)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "mB"
+obrigatoria = true
+descricao = "Pressão atmosférica máxima na hora anterior (estação automática), em milibares."
+
+[[coluna]]
+nome = "pressao_atmosferica_minima"
+nome_na_fonte = ["PRESSÃO ATMOSFERICA MIN. NA HORA ANT. (AUT) (mB)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "mB"
+obrigatoria = true
+descricao = "Pressão atmosférica mínima na hora anterior (estação automática), em milibares."
+
+[[coluna]]
+nome = "radiacao_global"
+nome_na_fonte = ["RADIACAO GLOBAL (Kj/m²)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "kJ/m²"
+obrigatoria = true
+descricao = "Radiação global na hora, em quilojoules por metro quadrado (o cabeçalho escreve KJ/m² ou Kj/m²). Fica nula à noite e em várias estações."
+
+[[coluna]]
+nome = "temperatura_ar"
+nome_na_fonte = ["TEMPERATURA DO AR - BULBO SECO, HORARIA (°C)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "°C"
+obrigatoria = true
+descricao = "Temperatura do ar (bulbo seco) na hora."
+
+[[coluna]]
+nome = "temperatura_orvalho"
+nome_na_fonte = ["TEMPERATURA DO PONTO DE ORVALHO (°C)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "°C"
+obrigatoria = true
+descricao = "Temperatura do ponto de orvalho na hora."
+
+[[coluna]]
+nome = "temperatura_maxima"
+nome_na_fonte = ["TEMPERATURA MÁXIMA NA HORA ANT. (AUT) (°C)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "°C"
+obrigatoria = true
+descricao = "Temperatura máxima do ar na hora anterior (estação automática)."
+
+[[coluna]]
+nome = "temperatura_minima"
+nome_na_fonte = ["TEMPERATURA MÍNIMA NA HORA ANT. (AUT) (°C)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "°C"
+obrigatoria = true
+descricao = "Temperatura mínima do ar na hora anterior (estação automática)."
+
+[[coluna]]
+nome = "temperatura_orvalho_maxima"
+nome_na_fonte = ["TEMPERATURA ORVALHO MAX. NA HORA ANT. (AUT) (°C)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "°C"
+obrigatoria = true
+descricao = "Temperatura máxima do ponto de orvalho na hora anterior (estação automática)."
+
+[[coluna]]
+nome = "temperatura_orvalho_minima"
+nome_na_fonte = ["TEMPERATURA ORVALHO MIN. NA HORA ANT. (AUT) (°C)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "°C"
+obrigatoria = true
+descricao = "Temperatura mínima do ponto de orvalho na hora anterior (estação automática)."
+
+[[coluna]]
+nome = "umidade_relativa_maxima"
+nome_na_fonte = ["UMIDADE REL. MAX. NA HORA ANT. (AUT) (%)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "%"
+obrigatoria = true
+descricao = "Umidade relativa do ar máxima na hora anterior (estação automática)."
+
+[[coluna]]
+nome = "umidade_relativa_minima"
+nome_na_fonte = ["UMIDADE REL. MIN. NA HORA ANT. (AUT) (%)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "%"
+obrigatoria = true
+descricao = "Umidade relativa do ar mínima na hora anterior (estação automática)."
+
+[[coluna]]
+nome = "umidade_relativa"
+nome_na_fonte = ["UMIDADE RELATIVA DO AR, HORARIA (%)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "%"
+obrigatoria = true
+descricao = "Umidade relativa do ar na hora."
+
+[[coluna]]
+nome = "vento_direcao"
+nome_na_fonte = ["VENTO, DIREÇÃO HORARIA (gr) (° (gr))"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "graus"
+obrigatoria = true
+descricao = "Direção do vento na hora, em graus a partir do norte (0 a 360)."
+
+[[coluna]]
+nome = "vento_rajada_maxima"
+nome_na_fonte = ["VENTO, RAJADA MAXIMA (m/s)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "m/s"
+obrigatoria = true
+descricao = "Rajada máxima do vento na hora."
+
+[[coluna]]
+nome = "vento_velocidade"
+nome_na_fonte = ["VENTO, VELOCIDADE HORARIA (m/s)"]
+tipo = "float64"
+separador_decimal = ","
+sentinelas = ["-9999"]
+unidade = "m/s"
+obrigatoria = true
+descricao = "Velocidade do vento na hora."

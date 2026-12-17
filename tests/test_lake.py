@@ -134,13 +134,13 @@ def test_second_run_skips_without_extracting(
     lake_dir = tmp_path / "lake"
 
     calls: list[Path] = []
-    real_read = lake_mod.read_zipfile
+    real_read = lake_mod.read_zipfile_text
 
     def counting_read(path: Path, *args, **kwargs):
         calls.append(path)
         return real_read(path, *args, **kwargs)
 
-    monkeypatch.setattr(lake_mod, "read_zipfile", counting_read)
+    monkeypatch.setattr(lake_mod, "read_zipfile_text", counting_read)
 
     res1 = converter.convert(raw_dir, lake_dir)
     assert not res1.errors, res1.errors

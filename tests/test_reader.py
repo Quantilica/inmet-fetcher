@@ -40,9 +40,9 @@ class TestReadMetadata:
             filename = [f for f in z.namelist() if not f.endswith("/")][0]
             meta = read_metadata(z.open(filename))
 
-        assert meta["regiao"] == "Norte"
-        assert meta["uf"] == "AM"
-        assert meta["estacao"] == "Estação Teste"
+        assert meta["sigla_regiao"] == "Norte"
+        assert meta["sigla_uf"] == "AM"
+        assert meta["nome_estacao"] == "Estação Teste"
         assert meta["codigo_wmo"] == "A001"
 
     def test_coordinates_parsed_as_float(self, sample_zip_bytes):
@@ -71,21 +71,21 @@ class TestReadMetadata:
         path = tmp_path / "test.csv"
         path.write_bytes(csv_bytes)
         meta = read_metadata(path)
-        assert meta["data_fundacao"] == dt.datetime(1990, 6, 15)
+        assert meta["data_fundacao"] == dt.date(1990, 6, 15)
 
     def test_date_slash_format(self, tmp_path):
         csv_bytes = make_station_csv(data_fundacao="15/06/90")
         path = tmp_path / "test.csv"
         path.write_bytes(csv_bytes)
         meta = read_metadata(path)
-        assert meta["data_fundacao"] == dt.datetime(1990, 6, 15)
+        assert meta["data_fundacao"] == dt.date(1990, 6, 15)
 
     def test_from_path(self, tmp_path):
         csv_bytes = make_station_csv(uf="SP", codigo_wmo="B001")
         path = tmp_path / "station.csv"
         path.write_bytes(csv_bytes)
         meta = read_metadata(path)
-        assert meta["uf"] == "SP"
+        assert meta["sigla_uf"] == "SP"
         assert meta["codigo_wmo"] == "B001"
 
 
@@ -102,9 +102,9 @@ class TestReadStationData:
 
     def test_expected_columns(self):
         df = read_station_data(self._make_file())
-        assert "data_hora" in df.columns
+        assert "data_hora_observacao" in df.columns
         assert "temperatura_ar" in df.columns
-        assert "precipitacao" in df.columns
+        assert "precipitacao_total" in df.columns
         assert "data" not in df.columns
         assert "hora" not in df.columns
 
@@ -114,25 +114,31 @@ class TestReadStationData:
 
     def test_datetime_column_type(self):
         df = read_station_data(self._make_file())
-        assert df["data_hora"].dtype == pl.Datetime
+        assert df["data_hora_observacao"].dtype == pl.Datetime
 
     def test_datetime_values(self):
         df = read_station_data(self._make_file())
-        assert df["data_hora"][0] == dt.datetime(2023, 1, 1, 0, 0, tzinfo=dt.UTC)
-        assert df["data_hora"][1] == dt.datetime(2023, 1, 1, 1, 0, tzinfo=dt.UTC)
-        assert df["data_hora"][2] == dt.datetime(2023, 1, 2, 0, 0, tzinfo=dt.UTC)
+        assert df["data_hora_observacao"][0] == dt.datetime(
+            2023, 1, 1, 0, 0, tzinfo=dt.UTC
+        )
+        assert df["data_hora_observacao"][1] == dt.datetime(
+            2023, 1, 1, 1, 0, tzinfo=dt.UTC
+        )
+        assert df["data_hora_observacao"][2] == dt.datetime(
+            2023, 1, 2, 0, 0, tzinfo=dt.UTC
+        )
 
     def test_decimal_comma_parsed(self):
         df = read_station_data(self._make_file())
         assert df["temperatura_ar"][0] == pytest.approx(28.5)
-        assert df["precipitacao"][1] == pytest.approx(0.2)
+        assert df["precipitacao_total"][1] == pytest.approx(0.2)
 
     def test_na_values_parsed(self):
         rows = [
             "2023-01-01;0000 UTC;-9999;1013,2;1013,5;1012,8;100,0;-9999;24,0;29,0;28,0;25,0;23,5;85;80;82;180;5,2;3,1;"
         ]
         df = read_station_data(self._make_file(data_rows=rows))
-        assert df["precipitacao"][0] is None
+        assert df["precipitacao_total"][0] is None
         assert df["temperatura_ar"][0] is None
 
     def test_all_null_rows_filtered(self):
@@ -145,7 +151,9 @@ class TestReadStationData:
             "2023/01/01;00:00;0,0;1013,2;1013,5;1012,8;100,0;28,5;24,0;29,0;28,0;25,0;23,5;85;80;82;180;5,2;3,1;"
         ]
         df = read_station_data(self._make_file(data_rows=rows))
-        assert df["data_hora"][0] == dt.datetime(2023, 1, 1, 0, 0, tzinfo=dt.UTC)
+        assert df["data_hora_observacao"][0] == dt.datetime(
+            2023, 1, 1, 0, 0, tzinfo=dt.UTC
+        )
 
 
 # ─── read_zipfile ───────────────────────────────────────────────────────────
@@ -159,17 +167,17 @@ class TestReadZipfile:
 
     def test_metadata_attached(self, sample_zip_path):
         df = read_zipfile(sample_zip_path)
-        assert "uf" in df.columns
+        assert "sigla_uf" in df.columns
         assert "codigo_wmo" in df.columns
         assert "latitude" in df.columns
-        assert df["uf"][0] == "AM"
+        assert df["sigla_uf"][0] == "AM"
         assert df["codigo_wmo"][0] == "A001"
 
     def test_filter_uf_match(self, tmp_path, multi_station_zip_bytes):
         path = tmp_path / "inmet-bdmep_2023_20240101.zip"
         path.write_bytes(multi_station_zip_bytes)
         df = read_zipfile(path, uf=["SP"])
-        assert set(df["uf"].to_list()) == {"SP"}
+        assert set(df["sigla_uf"].to_list()) == {"SP"}
 
     def test_filter_uf_no_match(self, tmp_path, multi_station_zip_bytes):
         path = tmp_path / "inmet-bdmep_2023_20240101.zip"
@@ -181,7 +189,7 @@ class TestReadZipfile:
         path = tmp_path / "inmet-bdmep_2023_20240101.zip"
         path.write_bytes(multi_station_zip_bytes)
         df = read_zipfile(path, uf=["SP", "RJ"])
-        assert set(df["uf"].to_list()) == {"SP", "RJ"}
+        assert set(df["sigla_uf"].to_list()) == {"SP", "RJ"}
 
     def test_filter_station_match(self, tmp_path, multi_station_zip_bytes):
         path = tmp_path / "inmet-bdmep_2023_20240101.zip"
@@ -197,12 +205,15 @@ class TestReadZipfile:
 
     def test_filter_start_date(self, sample_zip_path):
         df = read_zipfile(sample_zip_path, start="2023-01-02")
-        assert (df["data_hora"] >= dt.datetime(2023, 1, 2, tzinfo=dt.UTC)).all()
+        assert (
+            df["data_hora_observacao"] >= dt.datetime(2023, 1, 2, tzinfo=dt.UTC)
+        ).all()
 
     def test_filter_end_date(self, sample_zip_path):
         df = read_zipfile(sample_zip_path, end="2023-01-01")
         assert (
-            df["data_hora"] <= dt.datetime(2023, 1, 1, 23, 59, 59, tzinfo=dt.UTC)
+            df["data_hora_observacao"]
+            <= dt.datetime(2023, 1, 1, 23, 59, 59, tzinfo=dt.UTC)
         ).all()
 
     def test_filter_date_range(self, sample_zip_path):
@@ -210,7 +221,9 @@ class TestReadZipfile:
             sample_zip_path, start="2023-01-01 01:00", end="2023-01-01 01:00"
         )
         assert len(df) == 1
-        assert df["data_hora"][0] == dt.datetime(2023, 1, 1, 1, 0, tzinfo=dt.UTC)
+        assert df["data_hora_observacao"][0] == dt.datetime(
+            2023, 1, 1, 1, 0, tzinfo=dt.UTC
+        )
 
     def test_filter_date_no_match_returns_empty(self, sample_zip_path):
         df = read_zipfile(sample_zip_path, start="2025-01-01")
@@ -222,7 +235,7 @@ class TestReadZipfile:
         path = tmp_path / "inmet-bdmep_2023_20240101.zip"
         path.write_bytes(multi_station_zip_bytes)
         df = read_zipfile(path)
-        assert set(df["uf"].to_list()) == {"AM", "SP", "RJ"}
+        assert set(df["sigla_uf"].to_list()) == {"AM", "SP", "RJ"}
 
 
 # ─── find_zipfiles ──────────────────────────────────────────────────────────
@@ -297,7 +310,7 @@ class TestRead:
     def test_uf_filter(self, tmp_path, multi_station_zip_bytes):
         self._write_zip(tmp_path, 2023, multi_station_zip_bytes)
         df = read(tmp_path, uf=["SP"])
-        assert set(df["uf"].to_list()) == {"SP"}
+        assert set(df["sigla_uf"].to_list()) == {"SP"}
 
     def test_station_filter(self, tmp_path, multi_station_zip_bytes):
         self._write_zip(tmp_path, 2023, multi_station_zip_bytes)
@@ -306,8 +319,12 @@ class TestRead:
 
     def test_date_filter(self, tmp_path, sample_zip_path):
         df = read(tmp_path, start="2023-01-02", end="2023-01-02")
-        assert (df["data_hora"] >= dt.datetime(2023, 1, 2, tzinfo=dt.UTC)).all()
-        assert (df["data_hora"] <= dt.datetime(2023, 1, 2, 23, 59, tzinfo=dt.UTC)).all()
+        assert (
+            df["data_hora_observacao"] >= dt.datetime(2023, 1, 2, tzinfo=dt.UTC)
+        ).all()
+        assert (
+            df["data_hora_observacao"] <= dt.datetime(2023, 1, 2, 23, 59, tzinfo=dt.UTC)
+        ).all()
 
     def test_multi_year_concat(self, tmp_path, make_zip):
         for year in [2021, 2022]:
@@ -340,7 +357,14 @@ class TestReadStations:
 
     def test_expected_columns(self, tmp_path, sample_zip_path):
         df = read_stations(tmp_path)
-        for col in ["codigo_wmo", "uf", "estacao", "latitude", "longitude", "altitude"]:
+        for col in [
+            "codigo_wmo",
+            "sigla_uf",
+            "nome_estacao",
+            "latitude",
+            "longitude",
+            "altitude",
+        ]:
             assert col in df.columns
 
     def test_deduplication(self, tmp_path, make_zip):

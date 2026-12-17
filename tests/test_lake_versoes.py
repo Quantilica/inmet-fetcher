@@ -40,13 +40,13 @@ def _linhas(lake: Path) -> int:
 @pytest.fixture
 def aberturas(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     vistas: list[str] = []
-    original = lake_mod.read_zipfile
+    original = lake_mod.read_zipfile_text
 
     def espia(path: Path, *args, **kwargs):  # noqa: ANN002, ANN003, ANN202
         vistas.append(Path(path).name)
         return original(path, *args, **kwargs)
 
-    monkeypatch.setattr(lake_mod, "read_zipfile", espia)
+    monkeypatch.setattr(lake_mod, "read_zipfile_text", espia)
     return vistas
 
 

@@ -1,7 +1,9 @@
 """Convert raw INMET BDMEP ZIP archives into the Hive-partitioned lake.
 
 Each raw annual ZIP lands in ``<lake>/inmet/bdmep/ano=<ano>/<file_key>.parquet``.
-Station data is combined, typed with BDMEP schema, and stored in Parquet format.
+Station data is combined as text and typed by the packaged column contract
+(``contratos/bdmep.columns.toml``): the Parquet has the contract's names and
+types (``quantilica.schema_version`` 2).
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ try:
     import polars as pl
     from quantilica.analytics.lake import LakeError, LakeWriter, origin_matches
     from quantilica.core.lake import (
+        SCHEMA_VERSION,
         DatasetDescriptor,
         composite_file_key,
         partition_dir,
@@ -30,8 +33,8 @@ except ImportError as exc:
     ) from exc
 
 from inmet_fetcher import __version__
-from inmet_fetcher.reader import read_zipfile
-from inmet_fetcher.schema import BDMEP_CONTRACT
+from inmet_fetcher.reader import read_zipfile_text
+from inmet_fetcher.schema import contrato
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +44,17 @@ PARTITION_KEYS = ["ano"]
 PARTITION_TYPES = partition_types_for(PARTITION_KEYS)
 
 _YEAR = re.compile(r"(?:^|[-_@])(?P<year>(?:19|20)\d{2})(?:[-_@.]|$)")
+
+
+def _one_line(exc: BaseException, limit: int = 900) -> str:
+    """A mensagem de erro em uma linha, para a falha de cast manter coluna e exemplos.
+
+    O motor lista as colunas nas linhas depois da primeira; ficar só com a primeira
+    esconderia qual coluna quebrou.
+    """
+    parts = [line.strip() for line in str(exc).splitlines() if line.strip()]
+    text = " ".join(parts) if parts else repr(exc)
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 @dataclass
@@ -75,14 +89,15 @@ def already_in_lake(writer: LakeWriter, path: Path, year: str) -> bool:
     manifest = read_manifest_sidecar(path)
     if manifest is None or not manifest.sha256:
         return writer.is_current(
-            path, partitions={"ano": year}, contract=BDMEP_CONTRACT
+            path, partitions={"ano": year}, contract=contrato(DATASET_ID)
         )
     return origin_matches(
         partition_dir(writer.dataset_dir, {"ano": year}),
         composite_file_key(path),
         manifest.sha256,
         layout_version=writer.descriptor.layout_version,
-        contract_version=BDMEP_CONTRACT.version,
+        contract_version=contrato(DATASET_ID).version,
+        contract=contrato(DATASET_ID),
     )
 
 
@@ -145,6 +160,7 @@ class LakeConverter:
                 alias=DATASET_ID,
                 partition_keys=PARTITION_KEYS,
                 partition_types=PARTITION_TYPES,
+                schema_version=SCHEMA_VERSION,
             ),
             force=force,
         )
@@ -166,7 +182,7 @@ class LakeConverter:
                 if already_in_lake(writer, path, year):
                     result.skipped += 1
                     continue
-                raw_df = read_zipfile(path)
+                raw_df = read_zipfile_text(path)
                 if raw_df.width == 0:
                     # Sem nenhum CSV de estação reconhecido (ZIP vazio ou só com
                     # outros arquivos): gravar um Parquet sem colunas esconderia
@@ -181,18 +197,15 @@ class LakeConverter:
                         "Parquet gravado vazio",
                         path.name,
                     )
-                df = BDMEP_CONTRACT.cast(raw_df)
                 written = writer.write_polars(
-                    df,
+                    raw_df,
                     path,
                     partitions={"ano": year},
-                    contract=BDMEP_CONTRACT,
+                    contract=contrato(DATASET_ID),
                     converter=f"inmet-fetcher {__version__}",
                 )
             except (LakeError, OSError, pl.exceptions.PolarsError, Exception) as exc:
-                message = str(exc).strip()
-                first_line = message.splitlines()[0] if message else repr(exc)
-                result.errors.append(f"{path.name}: {first_line}")
+                result.errors.append(f"{path.name}: {_one_line(exc)}")
                 continue
 
             if written.status == "skipped":

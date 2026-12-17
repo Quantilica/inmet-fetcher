@@ -17,6 +17,7 @@ of becoming null. ``data_hora`` is UTC, as the header states.
 from __future__ import annotations
 
 import csv
+import dataclasses
 import datetime as dt
 import io
 import re
@@ -37,37 +38,65 @@ except ImportError as exc:
 
 from .storage import DataRepository
 
-# Prefixo do cabeçalho já normalizado (sem acento, minúsculo) → coluna. Os
-# cabeçalhos variam entre anos (acentos, espaço depois de "MAX."), por isso
-# o casamento é por prefixo normalizado e cada coluna deve aparecer uma vez.
+# Prefixo do cabeçalho já normalizado (sem acento, minúsculo) → cabeçalho cru
+# canônico da fonte. Os cabeçalhos variam entre anos (acentos, caixa da unidade,
+# espaço depois de "MAX."), por isso o casamento é por prefixo normalizado e cada
+# coluna deve aparecer uma vez. O texto devolvido é o cabeçalho de 2026, o mesmo
+# que o contrato declara em ``nome_na_fonte``: assim os membros de um ZIP, mesmo
+# com grafias diferentes, formam um quadro só.
 _COL_PREFIXES = [
-    ("data", "data"),
-    ("hora", "hora"),
-    ("precipitacao total", "precipitacao"),
-    ("pressao atmosferica ao nivel", "pressao_atmosferica"),
-    ("pressao atmosferica max", "pressao_atmosferica_maxima"),
-    ("pressao atmosferica min", "pressao_atmosferica_minima"),
-    ("radiacao global", "radiacao"),
-    ("temperatura do ar", "temperatura_ar"),
-    ("temperatura do ponto de orvalho", "temperatura_orvalho"),
-    ("temperatura maxima", "temperatura_maxima"),
-    ("temperatura minima", "temperatura_minima"),
-    ("temperatura orvalho max", "temperatura_orvalho_maxima"),
-    ("temperatura orvalho min", "temperatura_orvalho_minima"),
-    ("umidade rel. max", "umidade_relativa_maxima"),
-    ("umidade rel. min", "umidade_relativa_minima"),
-    ("umidade relativa do ar", "umidade_relativa"),
-    ("vento, direcao", "vento_direcao"),
-    ("vento, rajada", "vento_rajada"),
-    ("vento, velocidade", "vento_velocidade"),
+    ("precipitacao total", "PRECIPITAÇÃO TOTAL, HORÁRIO (mm)"),
+    (
+        "pressao atmosferica ao nivel",
+        "PRESSAO ATMOSFERICA AO NIVEL DA ESTACAO, HORARIA (mB)",
+    ),
+    ("pressao atmosferica max", "PRESSÃO ATMOSFERICA MAX.NA HORA ANT. (AUT) (mB)"),
+    ("pressao atmosferica min", "PRESSÃO ATMOSFERICA MIN. NA HORA ANT. (AUT) (mB)"),
+    ("radiacao global", "RADIACAO GLOBAL (Kj/m²)"),
+    ("temperatura do ar", "TEMPERATURA DO AR - BULBO SECO, HORARIA (°C)"),
+    ("temperatura do ponto de orvalho", "TEMPERATURA DO PONTO DE ORVALHO (°C)"),
+    ("temperatura maxima", "TEMPERATURA MÁXIMA NA HORA ANT. (AUT) (°C)"),
+    ("temperatura minima", "TEMPERATURA MÍNIMA NA HORA ANT. (AUT) (°C)"),
+    ("temperatura orvalho max", "TEMPERATURA ORVALHO MAX. NA HORA ANT. (AUT) (°C)"),
+    ("temperatura orvalho min", "TEMPERATURA ORVALHO MIN. NA HORA ANT. (AUT) (°C)"),
+    ("umidade rel. max", "UMIDADE REL. MAX. NA HORA ANT. (AUT) (%)"),
+    ("umidade rel. min", "UMIDADE REL. MIN. NA HORA ANT. (AUT) (%)"),
+    ("umidade relativa do ar", "UMIDADE RELATIVA DO AR, HORARIA (%)"),
+    ("vento, direcao", "VENTO, DIREÇÃO HORARIA (gr) (° (gr))"),
+    ("vento, rajada", "VENTO, RAJADA MAXIMA (m/s)"),
+    ("vento, velocidade", "VENTO, VELOCIDADE HORARIA (m/s)"),
 ]
 
-_MEASURE_COLS = [
-    "precipitacao",
+_MEASURE_HEADERS = [header for _, header in _COL_PREFIXES]
+
+# Coluna de data e hora que o conversor monta a partir de "Data" e "Hora UTC".
+INSTANT_HEADER = "Data Hora UTC"
+
+# Metadados do topo do CSV, por posição: (início do rótulo normalizado, rótulo
+# canônico). O rótulo canônico é o de 2026 e é o nome da coluna de texto; o
+# contrato o declara em ``nome_na_fonte``. Os rótulos de outros anos (acentuados,
+# ou com o acento corrompido em 2019) só precisam começar igual.
+_META_LABELS = [
+    ("regi", "REGIAO:"),
+    ("uf", "UF:"),
+    ("esta", "ESTACAO:"),
+    ("codi", "CODIGO (WMO):"),
+    ("lati", "LATITUDE:"),
+    ("long", "LONGITUDE:"),
+    ("alti", "ALTITUDE:"),
+    ("data", "DATA DE FUNDACAO:"),
+]
+_L_REGIAO, _L_UF, _L_ESTACAO, _L_WMO, _L_LAT, _L_LON, _L_ALT, _L_FUNDACAO = (
+    label for _, label in _META_LABELS
+)
+
+# Nome do instante e das medidas no resultado tipado (os do contrato).
+MEASURE_COLS = [
+    "precipitacao_total",
     "pressao_atmosferica",
     "pressao_atmosferica_maxima",
     "pressao_atmosferica_minima",
-    "radiacao",
+    "radiacao_global",
     "temperatura_ar",
     "temperatura_orvalho",
     "temperatura_maxima",
@@ -78,25 +107,16 @@ _MEASURE_COLS = [
     "umidade_relativa_minima",
     "umidade_relativa",
     "vento_direcao",
-    "vento_rajada",
+    "vento_rajada_maxima",
     "vento_velocidade",
 ]
-
-_META_DTYPES: dict[str, type[pl.DataType]] = {
-    "regiao": pl.Utf8,
-    "uf": pl.Utf8,
-    "estacao": pl.Utf8,
-    "codigo_wmo": pl.Utf8,
-    "latitude": pl.Float64,
-    "longitude": pl.Float64,
-    "altitude": pl.Float64,
-    "data_fundacao": pl.Datetime,
-}
+INSTANT_COL = "data_hora_observacao"
 
 ENCODING = "latin-1"
 METADATA_LINES = 8
+# Só serve para descartar as horas sem nenhuma medida; o ``-9999`` como nulo de
+# cada medida é a sentinela declarada no contrato.
 MISSING_VALUES = ("", "-9999")
-_NUMBER = r"^-?\d+(\.\d+)?$"
 # Nome do arquivo de estação: ..._<início DD-MM-AAAA>_A_<fim DD-MM-AAAA>.CSV
 _MEMBER_RANGE = re.compile(r"_(\d{2}-\d{2}-\d{4})_A_(\d{2}-\d{2}-\d{4})\.csv$", re.I)
 
@@ -108,9 +128,9 @@ def _normalize(name: str) -> str:
 
 def _rename_col(name: str) -> str | None:
     normalized = _normalize(name)
-    for prefix, column in _COL_PREFIXES:
+    for prefix, header in _COL_PREFIXES:
         if normalized.startswith(prefix):
-            return column
+            return header
     return None
 
 
@@ -132,32 +152,55 @@ def _parse_float(s: str) -> float | None:
         return None
 
 
-def _parse_metadata(lines: list[str]) -> dict:
-    values = [
-        row[1] if len(row) > 1 else "" for row in csv.reader(lines, delimiter=";")
-    ]
-    if len(values) < METADATA_LINES:
+def _foundation_iso(text: str) -> str:
+    """Data de fundação em ``AAAA-MM-DD``; texto que não casa fica como veio.
+
+    O contrato lê ``AAAA-MM-DD``; o ano de dois dígitos (``07/05/00``) não tem
+    formato no motor, então é normalizado aqui, com o pivô do ``%y`` do Python.
+    """
+    text = text.strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return text
+    if re.fullmatch(r"\d{2}/\d{2}/\d{4}", text):
+        return dt.datetime.strptime(text, "%d/%m/%Y").date().isoformat()
+    if re.fullmatch(r"\d{2}/\d{2}/\d{2}", text):
+        return dt.datetime.strptime(text, "%d/%m/%y").date().isoformat()
+    return text
+
+
+def _metadata_text(lines: list[str]) -> dict[str, str]:
+    """Os oito metadados do topo do CSV como texto, sob o rótulo canônico."""
+    rows = list(csv.reader(lines, delimiter=";"))
+    if len(rows) < METADATA_LINES:
         raise ValueError(f"Esperadas {METADATA_LINES} linhas de metadados")
-    regiao, uf, estacao, codigo_wmo, lat, lon, alt, data_fundacao = values[
-        :METADATA_LINES
-    ]
-    if re.match(r"\d{4}-\d{2}-\d{2}$", data_fundacao):
-        fundacao = dt.datetime.strptime(data_fundacao, "%Y-%m-%d")
-    elif re.match(r"\d{2}/\d{2}/\d{4}$", data_fundacao):
-        fundacao = dt.datetime.strptime(data_fundacao, "%d/%m/%Y")
-    elif re.match(r"\d{2}/\d{2}/\d{2}$", data_fundacao):
-        fundacao = dt.datetime.strptime(data_fundacao, "%d/%m/%y")
-    else:
-        fundacao = None
+    meta: dict[str, str] = {}
+    for (start, label), row in zip(_META_LABELS, rows, strict=False):
+        found = re.sub(r"[^a-z]", "", _normalize(row[0] if row else ""))
+        if not found.startswith(start):
+            raise ValueError(
+                f"Metadado {label!r} esperado, veio {row[0] if row else ''!r}"
+            )
+        meta[label] = row[1] if len(row) > 1 else ""
+    meta[_L_FUNDACAO] = _foundation_iso(meta[_L_FUNDACAO])
+    return meta
+
+
+def _parse_metadata(lines: list[str]) -> dict:
+    meta = _metadata_text(lines)
+    fundacao = meta[_L_FUNDACAO]
+    try:
+        data_fundacao = dt.date.fromisoformat(fundacao)
+    except ValueError:
+        data_fundacao = None
     return {
-        "regiao": regiao,
-        "uf": uf,
-        "estacao": estacao,
-        "codigo_wmo": codigo_wmo,
-        "latitude": _parse_float(lat),
-        "longitude": _parse_float(lon),
-        "altitude": _parse_float(alt),
-        "data_fundacao": fundacao,
+        "sigla_regiao": meta[_L_REGIAO],
+        "sigla_uf": meta[_L_UF],
+        "nome_estacao": meta[_L_ESTACAO],
+        "codigo_wmo": meta[_L_WMO],
+        "latitude": _parse_float(meta[_L_LAT]),
+        "longitude": _parse_float(meta[_L_LON]),
+        "altitude": _parse_float(meta[_L_ALT]),
+        "data_fundacao": data_fundacao,
     }
 
 
@@ -169,20 +212,30 @@ def read_metadata(f) -> dict:
             ``ZipFile.open``) or a path.
 
     Returns:
-        A dictionary containing the parsed metadata.
+        A dictionary with the parsed metadata, under the names of the lake
+        contract (``codigo_wmo``, ``sigla_uf``, ``latitude``...). A coordinate,
+        altitude or foundation date that is not valid comes as ``None``.
     """
     return _parse_metadata(_read_text(f).splitlines()[:METADATA_LINES])
 
 
-def _measure_expr(column: str) -> pl.Expr:
-    value = pl.col(column).str.strip_chars()
-    value = pl.when(value.is_in(MISSING_VALUES)).then(None).otherwise(value)
-    value = value.str.replace(",", ".", literal=True)
-    # ",2" → "0.2" e "-,5" → "-0.5": o INMET omite o zero antes da vírgula.
-    return value.str.replace(r"^(-?)\.", "${1}0.").alias(column)
+def _conform(frame: pl.DataFrame, contract) -> pl.DataFrame:
+    """Type ``frame`` (all text, source headers) with the engine of the lake."""
+    from quantilica.analytics.lake_tipos import TiposError, conform_polars
+
+    try:
+        return conform_polars(frame, contract).data  # type: ignore[return-value]
+    except TiposError as exc:
+        raise ValueError(str(exc)) from exc
 
 
-def _station_frame(text: str, drop_empty: bool = True) -> pl.DataFrame:
+def _station_text_frame(text: str, drop_empty: bool = True) -> pl.DataFrame:
+    """Observations of one station as text, under the source headers.
+
+    The 17 measurements keep the text of the file (``-9999`` and the decimal
+    comma included); ``Data`` and ``Hora UTC`` become one ISO instant under
+    :data:`INSTANT_HEADER`. The types come from the contract.
+    """
     lines = text.splitlines()
     body = "\n".join(lines[METADATA_LINES:])
     raw = pl.read_csv(
@@ -197,39 +250,39 @@ def _station_frame(text: str, drop_empty: bool = True) -> pl.DataFrame:
         if raw[column].drop_nulls().str.strip_chars().ne("").any():
             raise ValueError(f"Coluna sem nome com valores: {column!r}")
     named = [c for c in raw.columns if c.strip()]
-    found = {c: _rename_col(c) for c in named}
-    unknown = [c for c, v in found.items() if v is None]
+    layout: dict[str, str] = {}
+    for column in named:
+        normalized = _normalize(column)
+        if normalized.startswith("data"):
+            layout[column] = "data"
+        elif normalized.startswith("hora"):
+            layout[column] = "hora"
+        elif (header := _rename_col(column)) is not None:
+            layout[column] = header
+    unknown = [c for c in named if c not in layout]
     if unknown:
         raise ValueError(f"Cabeçalhos não reconhecidos: {unknown}")
-    mapping = {c: v for c, v in found.items() if v is not None}
-    expected = {"data", "hora", *_MEASURE_COLS}
-    mapped = list(mapping.values())
+    mapped = list(layout.values())
+    expected = {"data", "hora", *_MEASURE_HEADERS}
     if len(set(mapped)) != len(mapped) or set(mapped) != expected:
         raise ValueError(f"Cabeçalho fora do layout: {named}")
-    d = (
-        raw.select(named)
-        .rename(mapping)
-        .with_columns(_measure_expr(c) for c in _MEASURE_COLS)
-    )
-    bad = [
-        (c, d.filter(pl.col(c).is_not_null() & ~pl.col(c).str.contains(_NUMBER))[c][0])
-        for c in _MEASURE_COLS
-        if d.filter(pl.col(c).is_not_null() & ~pl.col(c).str.contains(_NUMBER)).height
-    ]
-    if bad:
-        raise ValueError(f"Valores não numéricos: {bad}")
-    d = d.with_columns(pl.col(c).cast(pl.Float64, strict=True) for c in _MEASURE_COLS)
+    d = raw.select(named).rename(layout)
     if drop_empty:
-        d = d.filter(pl.any_horizontal(pl.col(c).is_not_null() for c in _MEASURE_COLS))
-    # "AAAA-MM-DD" ou "AAAA/MM/DD"; "HH:MM" ou "HHMM UTC".
+        d = d.filter(
+            pl.any_horizontal(
+                ~pl.col(c).str.strip_chars().is_in(MISSING_VALUES)
+                for c in _MEASURE_HEADERS
+            ).fill_null(False)
+        )
+    # "AAAA-MM-DD" ou "AAAA/MM/DD"; "HH:MM" ou "HHMM UTC" → "AAAA-MM-DDTHH:MM:00".
     hora = pl.col("hora").str.replace(" UTC", "", literal=True)
-    hora = hora.str.replace(":", "", literal=True)
-    d = d.with_columns(
-        (pl.col("data").str.replace_all("/", "-", literal=True) + " " + hora)
-        .str.to_datetime("%Y-%m-%d %H%M", strict=True, time_zone="UTC")
-        .alias("data_hora")
-    )
-    return d.drop(["data", "hora"])
+    hora = hora.str.replace(":", "", literal=True).str.strip_chars()
+    data = pl.col("data").str.strip_chars().str.replace_all("/", "-", literal=True)
+    return d.with_columns(
+        (data + "T" + hora.str.slice(0, 2) + ":" + hora.str.slice(2) + ":00").alias(
+            INSTANT_HEADER
+        )
+    ).select([INSTANT_HEADER, *_MEASURE_HEADERS])
 
 
 def read_station_data(f, *, drop_empty: bool = True) -> pl.DataFrame:
@@ -242,13 +295,22 @@ def read_station_data(f, *, drop_empty: bool = True) -> pl.DataFrame:
 
     Returns:
         A Polars DataFrame with the 17 measurements (``Float64``) and
-        ``data_hora`` (``Datetime`` in UTC).
+        ``data_hora_observacao`` (``Datetime`` in UTC), under the names of the
+        lake contract.
 
     Raises:
         ValueError: If a header is not recognized, a column is missing or
             repeated, or a value is neither a number nor a missing marker.
     """
-    return _station_frame(_read_text(f), drop_empty=drop_empty)
+    from inmet_fetcher.schema import contrato
+
+    text = _station_text_frame(_read_text(f), drop_empty=drop_empty)
+    base = contrato("bdmep")
+    keep = {INSTANT_COL, *MEASURE_COLS}
+    partial = dataclasses.replace(
+        base, fields=[x for x in base.fields if x.name in keep]
+    )
+    return _conform(text, partial)
 
 
 def _member_end(filename: str) -> dt.date | None:
@@ -259,16 +321,16 @@ def _member_end(filename: str) -> dt.date | None:
 
 
 def _latest_member_per_station(
-    members: list[tuple[str, dict]],
-) -> list[tuple[str, dict]]:
+    members: list[tuple[str, dict[str, str]]],
+) -> list[tuple[str, dict[str, str]]]:
     """Keep one member per station: the extract that ends last.
 
     Some annual ZIPs (ex: 2026) carry two extracts per station, one ending on
     31/08 and another on 30/09; the later one supersedes the earlier.
     """
-    by_station: dict[str, list[tuple[str, dict]]] = {}
+    by_station: dict[str, list[tuple[str, dict[str, str]]]] = {}
     for name, meta in members:
-        by_station.setdefault(meta["codigo_wmo"], []).append((name, meta))
+        by_station.setdefault(meta[_L_WMO], []).append((name, meta))
     kept = []
     for code, items in by_station.items():
         if len(items) == 1:
@@ -296,6 +358,68 @@ def _as_utc(value: str) -> dt.datetime:
     return moment.astimezone(dt.UTC)
 
 
+def read_zipfile_text(
+    filepath: Path,
+    *,
+    uf: list[str] | None = None,
+    station: list[str] | None = None,
+    drop_empty: bool = True,
+) -> pl.DataFrame:
+    """Read an INMET BDMEP ZIP as text, under the source headers.
+
+    This is what the lake converter hands to the typed writer: every column is
+    text (the measurements as the file writes them, ``-9999`` included), the
+    instant is one ISO text under :data:`INSTANT_HEADER` and the eight metadata
+    lines of each station are repeated on its rows under their labels
+    (``REGIAO:``, ``UF:``...). The names and types of the Parquet come from the
+    contract. When the ZIP holds more than one extract of the same station, only
+    the one ending last is read. A ZIP with no station gives an empty frame
+    without columns.
+
+    Raises:
+        ValueError: On a malformed station file, two extracts of a station
+            that cannot be told apart, or a repeated (station, hour).
+    """
+    frames = []
+    with zipfile.ZipFile(filepath) as z:
+        names = [info.filename for info in z.infolist() if not info.is_dir()]
+        members = [
+            (
+                name,
+                _metadata_text(_read_text(z.read(name)).splitlines()[:METADATA_LINES]),
+            )
+            for name in names
+        ]
+        members = _latest_member_per_station(members)
+        for name, meta in tqdm(
+            members, desc=Path(filepath).name, leave=False, dynamic_ncols=True
+        ):
+            if uf and meta[_L_UF] not in uf:
+                continue
+            if station and meta[_L_WMO] not in station:
+                continue
+            try:
+                d = _station_text_frame(_read_text(z.read(name)), drop_empty=drop_empty)
+            except (ValueError, pl.exceptions.PolarsError) as exc:
+                raise ValueError(f"{filepath}:{name}: {exc}") from exc
+            d = d.with_columns(
+                [
+                    pl.lit(value, dtype=pl.String).alias(label)
+                    for label, value in meta.items()
+                ]
+            )
+            frames.append(d)
+    if not frames:
+        return pl.DataFrame()
+    data = pl.concat(frames)
+    repeated = data.group_by(_L_WMO, INSTANT_HEADER).len().filter(pl.col("len") > 1)
+    if repeated.height:
+        raise ValueError(
+            f"{filepath}: {repeated.height} pares (estação, hora) repetidos"
+        )
+    return data
+
+
 def read_zipfile(
     filepath: Path,
     *,
@@ -319,44 +443,28 @@ def read_zipfile(
         drop_empty: Drop hours in which every measurement is missing.
 
     Returns:
-        A Polars DataFrame containing the combined data from the ZIP archive.
+        A Polars DataFrame with the combined data from the ZIP archive, typed
+        and named as the lake contract (``codigo_wmo``, ``sigla_uf``,
+        ``data_hora_observacao``, ``temperatura_ar``...).
 
     Raises:
         ValueError: On a malformed station file, two extracts of a station
-            that cannot be told apart, or a repeated (station, hour).
+            that cannot be told apart, a repeated (station, hour) or a value
+            that is neither a number nor a missing-value marker.
     """
-    frames = []
-    with zipfile.ZipFile(filepath) as z:
-        names = [info.filename for info in z.infolist() if not info.is_dir()]
-        members = [(name, read_metadata(z.read(name))) for name in names]
-        members = _latest_member_per_station(members)
-        for name, meta in tqdm(
-            members, desc=Path(filepath).name, leave=False, dynamic_ncols=True
-        ):
-            if uf and meta["uf"] not in uf:
-                continue
-            if station and meta["codigo_wmo"] not in station:
-                continue
-            try:
-                d = read_station_data(z.read(name), drop_empty=drop_empty)
-            except (ValueError, pl.exceptions.PolarsError) as exc:
-                raise ValueError(f"{filepath}:{name}: {exc}") from exc
-            d = d.with_columns(
-                [pl.lit(meta[k], dtype=_META_DTYPES[k]).alias(k) for k in _META_DTYPES]
-            )
-            frames.append(d)
-    if not frames:
+    from inmet_fetcher.schema import contrato
+
+    text = read_zipfile_text(filepath, uf=uf, station=station, drop_empty=drop_empty)
+    if text.width == 0:
         return pl.DataFrame()
-    data = pl.concat(frames)
-    repeated = data.group_by("codigo_wmo", "data_hora").len().filter(pl.col("len") > 1)
-    if repeated.height:
-        raise ValueError(
-            f"{filepath}: {repeated.height} pares (estação, hora) repetidos"
-        )
+    try:
+        data = _conform(text, contrato("bdmep"))
+    except ValueError as exc:
+        raise ValueError(f"{filepath}: {exc}") from exc
     if start:
-        data = data.filter(pl.col("data_hora") >= _as_utc(start))
+        data = data.filter(pl.col(INSTANT_COL) >= _as_utc(start))
     if end:
-        data = data.filter(pl.col("data_hora") <= _as_utc(end))
+        data = data.filter(pl.col(INSTANT_COL) <= _as_utc(end))
     return data
 
 

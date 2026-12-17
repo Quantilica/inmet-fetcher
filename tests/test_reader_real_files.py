@@ -19,7 +19,7 @@ import polars as pl
 import pytest
 
 from inmet_fetcher.reader import (
-    _MEASURE_COLS,
+    MEASURE_COLS,
     find_zipfiles,
     read,
     read_metadata,
@@ -46,29 +46,33 @@ class TestRealFiles:
         df = read_station_data(OLD.read_bytes())
         first = df.row(0, named=True)
 
-        assert df.columns == [*_MEASURE_COLS, "data_hora"]
-        assert first["data_hora"] == dt.datetime(2015, 1, 1, 0, 0, tzinfo=dt.UTC)
+        assert df.columns == ["data_hora_observacao", *MEASURE_COLS]
+        assert first["data_hora_observacao"] == dt.datetime(
+            2015, 1, 1, 0, 0, tzinfo=dt.UTC
+        )
         assert first["pressao_atmosferica"] == pytest.approx(886.8)
-        assert first["radiacao"] is None  # -9999
+        assert first["radiacao_global"] is None  # -9999
         assert first["temperatura_ar"] == pytest.approx(20.1)
         assert first["vento_velocidade"] == pytest.approx(0.5)  # ",5"
-        assert all(df.schema[c] == pl.Float64 for c in _MEASURE_COLS)
+        assert all(df.schema[c] == pl.Float64 for c in MEASURE_COLS)
 
     def test_new_layout_with_leading_empty_hours_and_comma_without_zero(self):
         df = read_station_data(NEW.read_bytes(), drop_empty=False)
 
         assert df.height == len(NEW.read_bytes().splitlines()) - 9
-        assert df["data_hora"][0] == dt.datetime(2022, 1, 1, 0, 0, tzinfo=dt.UTC)
-        empty = df.filter(pl.all_horizontal(pl.col(c).is_null() for c in _MEASURE_COLS))
+        assert df["data_hora_observacao"][0] == dt.datetime(
+            2022, 1, 1, 0, 0, tzinfo=dt.UTC
+        )
+        empty = df.filter(pl.all_horizontal(pl.col(c).is_null() for c in MEASURE_COLS))
         assert empty.height >= 233
-        values = df.unpivot(on=_MEASURE_COLS)["value"].drop_nulls().abs()
+        values = df.unpivot(on=MEASURE_COLS)["value"].drop_nulls().abs()
         assert ((values > 0) & (values < 1)).any()  # ",2" lido como 0.2
 
     def test_drop_empty_removes_only_fully_empty_hours(self):
         all_rows = read_station_data(NEW.read_bytes(), drop_empty=False)
         kept = read_station_data(NEW.read_bytes())
         empty = all_rows.filter(
-            pl.all_horizontal(pl.col(c).is_null() for c in _MEASURE_COLS)
+            pl.all_horizontal(pl.col(c).is_null() for c in MEASURE_COLS)
         )
         assert kept.height == all_rows.height - empty.height
 
@@ -77,9 +81,9 @@ class TestRealFiles:
         with zipfile.ZipFile(path) as z:
             meta = read_metadata(z.open(OLD.name))
         assert meta["codigo_wmo"] == "A001"
-        assert meta["estacao"] == "BRASILIA"
+        assert meta["nome_estacao"] == "BRASILIA"
         assert meta["latitude"] == pytest.approx(-15.78944444)
-        assert meta["data_fundacao"] == dt.datetime(2000, 5, 7)
+        assert meta["data_fundacao"] == dt.date(2000, 5, 7)
 
     def test_zip_member_read_like_bytes(self, tmp_path):
         path = _zip(
@@ -94,7 +98,7 @@ class TestRealFiles:
 class TestStrictness:
     def test_non_numeric_value_raises(self):
         rows = [DEFAULT_DATA_ROWS[0].replace(";28,5;", ";28,5x;")]
-        with pytest.raises(ValueError, match="não numéricos"):
+        with pytest.raises(ValueError, match="temperatura_ar"):
             read_station_data(make_station_csv(data_rows=rows))
 
     def test_unknown_header_raises(self):
@@ -110,7 +114,7 @@ class TestStrictness:
 
     def test_invalid_hour_raises(self):
         rows = [DEFAULT_DATA_ROWS[0].replace("0000 UTC", "2500 UTC")]
-        with pytest.raises(pl.exceptions.PolarsError):
+        with pytest.raises(ValueError, match="data_hora_observacao"):
             read_station_data(make_station_csv(data_rows=rows))
 
     def test_file_object_is_decoded_as_latin1(self):
