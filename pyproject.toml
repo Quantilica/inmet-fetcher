@@ -35,6 +35,10 @@ dependencies = [
 [project.optional-dependencies]
 analysis = [
     "polars>=1.0.0",
+    # PENDENTE (release): o conversor usa o contrato de colunas tipado
+    # (DataContract.from_toml e write_polars(contract=)), que ainda não está numa versão
+    # publicada do quantilica-analytics; subir este piso (e o do quantilica-core, por
+    # SCHEMA_VERSION) para a versão que o trouxer.
     "quantilica-analytics>=0.16.0",
     "tqdm>=4.66.0",
     # data_hora em UTC: no Windows o Python não traz a base de fusos IANA.

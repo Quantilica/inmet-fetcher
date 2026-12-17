@@ -1,13 +1,67 @@
 {
   "fonte": "inmet",
   "dataset": "bdmep",
-  "gerado_em": "2026-11-09T13:53:43+00:00",
+  "gerado_em": "2026-12-17T15:09:36+00:00",
   "particoes": [
     "ano"
   ],
   "colunas": [
     {
-      "nome": "precipitacao",
+      "nome": "codigo_wmo",
+      "tipos": [
+        "string"
+      ]
+    },
+    {
+      "nome": "nome_estacao",
+      "tipos": [
+        "string"
+      ]
+    },
+    {
+      "nome": "sigla_uf",
+      "tipos": [
+        "string"
+      ]
+    },
+    {
+      "nome": "sigla_regiao",
+      "tipos": [
+        "string"
+      ]
+    },
+    {
+      "nome": "latitude",
+      "tipos": [
+        "double"
+      ]
+    },
+    {
+      "nome": "longitude",
+      "tipos": [
+        "double"
+      ]
+    },
+    {
+      "nome": "altitude",
+      "tipos": [
+        "double"
+      ]
+    },
+    {
+      "nome": "data_fundacao",
+      "tipos": [
+        "date32[day]"
+      ]
+    },
+    {
+      "nome": "data_hora_observacao",
+      "tipos": [
+        "timestamp[us, tz=UTC]"
+      ]
+    },
+    {
+      "nome": "precipitacao_total",
       "tipos": [
         "double"
       ]
@@ -31,7 +85,7 @@
       ]
     },
     {
-      "nome": "radiacao",
+      "nome": "radiacao_global",
       "tipos": [
         "double"
       ]
@@ -97,7 +151,7 @@
       ]
     },
     {
-      "nome": "vento_rajada",
+      "nome": "vento_rajada_maxima",
       "tipos": [
         "double"
       ]
@@ -107,61 +161,7 @@
       "tipos": [
         "double"
       ]
-    },
-    {
-      "nome": "data_hora",
-      "tipos": [
-        "timestamp[us, tz=UTC]"
-      ]
-    },
-    {
-      "nome": "regiao",
-      "tipos": [
-        "large_string"
-      ]
-    },
-    {
-      "nome": "uf",
-      "tipos": [
-        "large_string"
-      ]
-    },
-    {
-      "nome": "estacao",
-      "tipos": [
-        "large_string"
-      ]
-    },
-    {
-      "nome": "codigo_wmo",
-      "tipos": [
-        "large_string"
-      ]
-    },
-    {
-      "nome": "latitude",
-      "tipos": [
-        "double"
-      ]
-    },
-    {
-      "nome": "longitude",
-      "tipos": [
-        "double"
-      ]
-    },
-    {
-      "nome": "altitude",
-      "tipos": [
-        "double"
-      ]
-    },
-    {
-      "nome": "data_fundacao",
-      "tipos": [
-        "timestamp[us]"
-      ]
     }
   ],
-  "arquivos": 4
+  "arquivos": 27
 }

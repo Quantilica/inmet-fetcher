@@ -9,9 +9,17 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ### Adicionado
 
+- **Contrato de colunas** (`src/inmet_fetcher/contratos/bdmep.columns.toml`, empacotado com o fetcher e lido por `inmet_fetcher.lake.contrato()`): nomes descritivos, nome na fonte, tipo, formato, sentinelas, descrição e unidade de cada uma das 26 colunas. A tabela Variáveis da página em `docs/datasets/` passa a derivar dele.
 - Teste do catálogo (`GROUPS` e a série anual de `list_datasets`), sem rede.
 
 ### Alterado
+
+- **BREAKING (para quem lê o lake e para quem usa `read()`): os nomes de colunas mudam** (`contract_version` 2, `quantilica.schema_version` 2); os valores numéricos e os instantes não mudam. `uf` → `sigla_uf`, `regiao` → `sigla_regiao`, `estacao` → `nome_estacao`, `data_hora` → `data_hora_observacao`, `precipitacao` → `precipitacao_total`, `radiacao` → `radiacao_global`, `vento_rajada` → `vento_rajada_maxima`. `data_fundacao` passa de `timestamp` (sempre à meia-noite) para `date`. As demais colunas mantêm o nome. As colunas passam a sair na ordem do contrato (estação, instante, medidas). Um lake gerado por versões anteriores precisa ser reconstruído (`convert --force` não basta: misturaria colunas antigas e novas).
+- `read()`, `read_zipfile()`, `read_station_data()` e `read_metadata()` devolvem os nomes e os tipos do contrato (mesma mudança acima); um valor que não é número continua levantando `ValueError`, agora com a mensagem do motor de conversão (coluna, contagem e exemplos). `BDMEP_CONTRACT` passa a ser o contrato lido do TOML.
+- A `altitude` com o texto `F` ou `NULL` (que a fonte escreve em alguns arquivos) é declarada como nula no contrato, em vez de ficar nula por falha silenciosa de conversão.
+- O leitor passa a entregar texto ao conversor (`read_zipfile_text`): `Data` e `Hora UTC` viram um instante ISO e a data de fundação com ano de dois dígitos é normalizada; os tipos vêm do contrato. Um rótulo de metadado que não é o esperado na posição falha a conversão (antes, o metadado era lido só pela posição).
+- O extra `analysis` passa a depender de um `quantilica-analytics` (e de um `quantilica-core`) com contrato de colunas tipado (`DataContract.from_toml`, `SCHEMA_VERSION`); os pisos de versão são fixados na release.
+- A mensagem de erro de conversão de um arquivo passa a ter todas as linhas do erro do motor (antes, só a primeira), para que a coluna que falhou apareça.
 
 - Piso de `quantilica-analytics` no extra `analysis` sobe de 0.5.0 para 0.16.0: o código usa a API de lake das versões recentes (`origin_matches`, `LakeWriter`), que o piso antigo não garantia.
 

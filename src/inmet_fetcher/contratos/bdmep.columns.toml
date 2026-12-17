@@ -69,7 +69,7 @@ separador_decimal = ","
 sentinelas = ["F", "NULL"]
 unidade = "m"
 obrigatoria = true
-descricao = "Altitude da estação acima do nível do mar. Nula quando o arquivo não traz número: a fonte escreve F (51 arquivos) ou NULL (4 arquivos) nesse campo, sem explicar, e os dois viram nulo."
+descricao = "Altitude da estação acima do nível do mar. Nula quando o arquivo não traz número: em alguns arquivos a fonte escreve F ou NULL nesse campo, sem explicar, e os dois viram nulo."
 
 [[coluna]]
 nome = "data_fundacao"
@@ -136,7 +136,7 @@ separador_decimal = ","
 sentinelas = ["-9999"]
 unidade = "kJ/m²"
 obrigatoria = true
-descricao = "Radiação global na hora, em quilojoules por metro quadrado (o cabeçalho escreve KJ/m² ou Kj/m²). Fica nula à noite e em várias estações."
+descricao = "Radiação global na hora, em quilojoules por metro quadrado (o cabeçalho escreve KJ/m² ou Kj/m²)."
 
 [[coluna]]
 nome = "temperatura_ar"
@@ -236,7 +236,7 @@ separador_decimal = ","
 sentinelas = ["-9999"]
 unidade = "graus"
 obrigatoria = true
-descricao = "Direção do vento na hora, em graus a partir do norte (0 a 360)."
+descricao = "Direção do vento na hora, em graus."
 
 [[coluna]]
 nome = "vento_rajada_maxima"

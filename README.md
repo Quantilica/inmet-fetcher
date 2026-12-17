@@ -13,12 +13,12 @@ O **inmet-fetcher** é um pacote do ecossistema Quantilica para acessar dados hi
 - **Download paralelo**: Baixe múltiplos anos simultaneamente com `--workers N`
 - **Leitura estrita**: Latin-1 decodificado explicitamente, colunas mapeadas pelo nome do cabeçalho (não pela posição), valores ausentes (`-9999` ou campo vazio) viram nulo e qualquer outro valor não numérico levanta `ValueError`
 - **Dois layouts**: até 2018 (`AAAA-MM-DD`, `HH:MM`, `-9999`) e a partir de 2019 (`AAAA/MM/DD`, `HHMM UTC`, campo vazio); vírgula decimal sem zero à esquerda (`,2`) lida como `0.2`
-- **Datas em UTC**: `data` + `hora` viram `data_hora` (`Datetime` com fuso UTC, como diz o cabeçalho do INMET)
+- **Datas em UTC**: `data` + `hora` viram `data_hora_observacao` (`Datetime` com fuso UTC, como diz o cabeçalho do INMET)
 - **Sem horas repetidas**: só a versão mais recente de cada ano é lida, e só o recorte que termina por último quando o ZIP traz dois por estação (ex.: 2026)
-- **Colunas em snake_case**: Nomes padronizados, sem caracteres especiais
+- **Colunas em snake_case**: nomes descritivos e padronizados (`sigla_uf`, `nome_estacao`, `precipitacao_total`...), definidos pelo contrato de colunas
 - **Metadados por estação**: Lat, Lon, Altitude, UF, Código WMO incluídos
 - **Filtros na leitura**: Por UF, estação, intervalo de datas
-- **Exportação**: Parquet com o contrato `BDMEP_CONTRACT` (Polars)
+- **Exportação**: Parquet tipado pelo contrato de colunas `contratos/bdmep.columns.toml` (nomes, tipos, unidades e sentinelas em um arquivo só)
 
 ---
 
@@ -108,11 +108,11 @@ df = inmet.read(
 )
 
 # Temperatura média por estado
-print(df.group_by("uf").agg(pl.col("temperatura_ar").mean()))
+print(df.group_by("sigla_uf").agg(pl.col("temperatura_ar").mean()))
 
 # Catálogo de estações
 estacoes = inmet.read_stations(data_dir)
-print(estacoes.select("codigo_wmo", "estacao", "uf", "latitude", "longitude"))
+print(estacoes.select("codigo_wmo", "nome_estacao", "sigla_uf", "latitude", "longitude"))
 ```
 
 ---
@@ -121,20 +121,20 @@ print(estacoes.select("codigo_wmo", "estacao", "uf", "latitude", "longitude"))
 
 | Coluna | Descrição |
 | :--- | :--- |
-| `regiao` | Região geográfica da estação |
-| `uf` | Unidade Federativa |
-| `estacao` | Nome da Estação |
-| `codigo_wmo` | Código WMO da Estação |
+| `codigo_wmo` | Código WMO da Estação (texto) |
+| `nome_estacao` | Nome da Estação |
+| `sigla_uf` | Unidade Federativa |
+| `sigla_regiao` | Região geográfica da estação |
 | `latitude` | Latitude da Estação (graus decimais) |
 | `longitude` | Longitude da Estação (graus decimais) |
 | `altitude` | Altitude (m) |
-| `data_fundacao` | Data de fundação da estação (`Datetime`, sem fuso) |
-| `data_hora` | Data e hora em UTC (`Datetime`, fuso UTC) |
-| `precipitacao` | Precipitação Total (mm) |
+| `data_fundacao` | Data de fundação da estação (`Date`) |
+| `data_hora_observacao` | Data e hora em UTC (`Datetime`, fuso UTC) |
+| `precipitacao_total` | Precipitação Total (mm) |
 | `pressao_atmosferica` | Pressão ao Nível da Estação (mB) |
 | `pressao_atmosferica_maxima` | Pressão Máxima (mB) |
 | `pressao_atmosferica_minima` | Pressão Mínima (mB) |
-| `radiacao` | Radiação Global (kJ/m²) |
+| `radiacao_global` | Radiação Global (kJ/m²) |
 | `temperatura_ar` | Temperatura Bulbo Seco (°C) |
 | `temperatura_orvalho` | Temperatura Ponto de Orvalho (°C) |
 | `temperatura_maxima` | Temperatura Máxima (°C) |
@@ -145,8 +145,15 @@ print(estacoes.select("codigo_wmo", "estacao", "uf", "latitude", "longitude"))
 | `umidade_relativa_minima` | Umidade Relativa Mínima do Ar (%) |
 | `umidade_relativa` | Umidade Relativa do Ar (%) |
 | `vento_direcao` | Direção do Vento (°) |
-| `vento_rajada` | Rajada Máxima (m/s) |
+| `vento_rajada_maxima` | Rajada Máxima (m/s) |
 | `vento_velocidade` | Velocidade do Vento (m/s) |
+
+### Contrato de colunas
+
+O dataset `bdmep` tem um contrato de colunas, o arquivo `contratos/bdmep.columns.toml` empacotado com o fetcher. Ele é a fonte única de nomes e tipos: diz o nome da coluna no lake, o nome dela na fonte, o tipo, as sentinelas que viram nulo (`-9999` nas medidas; `F` e `NULL` na altitude) e a descrição e a unidade que alimentam a documentação. O conversor o lê por `inmet_fetcher.lake.contrato("bdmep")` (a leitura em Python, `inmet.read()`, usa o mesmo contrato, então devolve os mesmos nomes e tipos) e o rodapé de cada Parquet registra `quantilica.schema_version`, a versão e o SHA-256 do contrato.
+
+- Uma coluna do CSV que o contrato não declara, um rótulo de metadado fora do esperado ou um valor que não é número (nem o marcador de ausente) **faz a conversão do ano falhar**, com a coluna e exemplos na mensagem.
+- Mudar o contrato (versão ou conteúdo) faz o próximo `convert` reconverter os arquivos, sem `--force`.
 
 ---
 
