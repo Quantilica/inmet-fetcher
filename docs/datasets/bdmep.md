@@ -99,7 +99,7 @@ As descrições vêm dos cabeçalhos dos próprios CSV do INMET (conferidos nos 
 | `latitude` | `LATITUDE:` | número | Latitude da estação, em graus decimais (negativa ao sul do Equador). Pode variar levemente de um ano para o outro, pois o INMET recalcula as coordenadas. | graus | — |
 | `longitude` | `LONGITUDE:` | número | Longitude da estação, em graus decimais (negativa a oeste de Greenwich). | graus | — |
 | `altitude` | `ALTITUDE:` | número | Altitude da estação acima do nível do mar. Nula quando o arquivo não traz número: em alguns arquivos a fonte escreve F ou NULL nesse campo, sem explicar, e os dois viram nulo. | m | — |
-| `data_fundacao` | `DATA DE FUNDACAO:` / `DATA DE FUNDAÇÃO:` / `DATA DE FUNDAÇÃO (YYYY-MM-DD):` | data | Data de fundação da estação. A fonte a escreve como AAAA-MM-DD até 2018 e como DD/MM/AA (ano de dois dígitos) depois; o conversor normaliza o ano de dois dígitos para ISO antes do contrato (00 a 68 valem 2000 a 2068; 69 a 99, 1969 a 1999). | — | — |
+| `data_fundacao` | `DATA DE FUNDACAO:` / `DATA DE FUNDAÇÃO:` / `DATA DE FUNDAÇÃO (YYYY-MM-DD):` | data | Data de fundação da estação. A fonte a escreve como AAAA-MM-DD até 2018 e como DD/MM/AA (ano de dois dígitos) depois; o contrato lê os dois (formatos ymd e dmy2, e dmy para o ano de quatro dígitos), e o ano de dois dígitos vale 2000 a 2068 de 00 a 68 e 1969 a 1999 de 69 a 99 (pivo_ano = 69). | — | — |
 | `data_hora_observacao` | `Data Hora UTC` | data e hora | Instante da observação, em UTC. A fonte traz data e hora em duas colunas (AAAA-MM-DD e HH:MM até 2018; AAAA/MM/DD e HHMM UTC desde 2019); o conversor as junta em um instante ISO. | — | — |
 | `precipitacao_total` | `PRECIPITAÇÃO TOTAL, HORÁRIO (mm)` | número | Precipitação total na hora. | mm | — |
 | `pressao_atmosferica` | `PRESSAO ATMOSFERICA AO NIVEL DA ESTACAO, HORARIA (mB)` | número | Pressão atmosférica ao nível da estação na hora, em milibares (equivale a hectopascal). | mB | — |
@@ -128,7 +128,7 @@ As descrições vêm dos cabeçalhos dos próprios CSV do INMET (conferidos nos 
 - Na `altitude`, os textos `F` e `NULL`, que a fonte escreve no lugar do número em alguns arquivos de estação, também viram nulo (conferido em todos os ZIPs coletados: nenhum outro metadado traz texto não numérico).
 - Os nomes das medidas são reconhecidos pelo cabeçalho (prefixo sem acento), não pela posição; cabeçalho desconhecido ou repetido falha a conversão, e um rótulo de metadado fora do esperado também.
 - `Data` e `Hora UTC` viram `data_hora_observacao`, com fuso UTC. Não pode haver duas linhas com a mesma estação e hora no ano; se houver, a conversão falha.
-- A data de fundação com ano de dois dígitos (`07/05/00`) é normalizada para `AAAA-MM-DD` antes do contrato (00 a 68 valem 2000 a 2068; 69 a 99, 1969 a 1999).
+- A data de fundação com ano de dois dígitos (`07/05/00`) é lida pelo contrato (formato `dmy2`, `pivo_ano = 69`: 00 a 68 valem 2000 a 2068; 69 a 99, 1969 a 1999). Nos 12.593 arquivos de estação do bruto (2000 a 2026) a data vem como `AAAA-MM-DD` (5.994, até 2018) ou `DD/MM/AA` (6.599, desde 2019), e todas convertem.
 - Os metadados da estação (oito linhas do topo do CSV) viram colunas repetidas em todas as linhas da estação.
 - Linhas com todas as medidas ausentes são descartadas, por isso uma estação pode ter horas faltando.
 

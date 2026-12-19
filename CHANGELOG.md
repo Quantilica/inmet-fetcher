@@ -21,6 +21,8 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - O extra `analysis` passa a depender de um `quantilica-analytics` (e de um `quantilica-core`) com contrato de colunas tipado (`DataContract.from_toml`, `SCHEMA_VERSION`); os pisos de versão são fixados na release.
 - A mensagem de erro de conversão de um arquivo passa a ter todas as linhas do erro do motor (antes, só a primeira), para que a coluna que falhou apareça.
 
+- **`data_fundacao` passa a ser lida pelo contrato, inclusive com o ano de dois dígitos.** A data de fundação da estação (`DD/MM/AA` desde o ZIP de 2019, `AAAA-MM-DD` antes) deixa de ser normalizada para ISO pelo leitor: o contrato declara `formato = ["ymd", "dmy", "dmy2"]` com `pivo_ano = 69` (00 a 68 valem 2000 a 2068; 69 a 99, 1969 a 1999, a mesma regra de antes). O resultado no Parquet é o mesmo, e uma data impossível (`31/02/00`) continua derrubando o ano; `read_metadata()` devolve `None` para ela, como antes. `contract_version` do `bdmep` sobe para 3, o que reconverte o dataset sem `--force`. Requer um `quantilica-analytics` com o formato `dmy2` e `pivo_ano` (o piso é fixado na release).
+
 - Piso de `quantilica-analytics` no extra `analysis` sobe de 0.5.0 para 0.16.0: o código usa a API de lake das versões recentes (`origin_matches`, `LakeWriter`), que o piso antigo não garantia.
 
 ## [0.8.1] - 2026-11-28

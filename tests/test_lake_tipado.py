@@ -111,7 +111,7 @@ def test_contract_is_packaged_and_found_by_importlib_resources() -> None:
 
     assert isinstance(contract, DataContract)
     assert contract.dataset_id == DATASET_ID
-    assert contract.version == 2
+    assert contract.version == 3
     assert contract.conformado
     assert contract.colunas_extras == "erro"
     assert contract.max_invalid_frac == 0.0
@@ -299,3 +299,54 @@ def test_second_run_skips_and_contract_is_in_the_footer(tmp_path: Path) -> None:
 
     again = converter.convert(tmp_path / "raw", lake)
     assert (again.converted, again.skipped, again.errors) == (0, 1, [])
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("2000-05-07", dt.date(2000, 5, 7)),
+        ("07/05/2000", dt.date(2000, 5, 7)),
+        ("07/05/00", dt.date(2000, 5, 7)),
+        ("31/12/68", dt.date(2068, 12, 31)),  # pivo_ano = 69: 00 a 68 valem 20aa
+        ("01/01/69", dt.date(1969, 1, 1)),  # 69 a 99 valem 19aa
+        ("30/06/99", dt.date(1999, 6, 30)),
+    ],
+)
+def test_data_fundacao_do_contrato_com_ano_de_dois_digitos(
+    tmp_path: Path, texto: str, esperado: dt.date
+) -> None:
+    csv = make_station_csv(data_fundacao=texto, data_rows=ROWS_NEW)
+    result, lake = _convert(tmp_path, "2022", csv)
+
+    assert (result.converted, result.errors) == (1, [])
+    rows = pq.read_table(_parquet(lake)).to_pylist()
+    assert {r["data_fundacao"] for r in rows} == {esperado}
+    footer = pq.read_metadata(_parquet(lake)).metadata
+    assert json.loads(footer.get(b"quantilica.cast_nulls", b"{}")) == {}
+
+
+def test_data_fundacao_impossivel_derruba_o_ano(tmp_path: Path) -> None:
+    csv = make_station_csv(data_fundacao="31/02/00", data_rows=ROWS_NEW)
+    result, _ = _convert(tmp_path, "2022", csv)
+
+    assert result.converted == 0
+    assert len(result.errors) == 1
+    assert "data_fundacao" in str(result.errors[0])
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("07/05/00", dt.date(2000, 5, 7)),
+        ("1990-01-01", dt.date(1990, 1, 1)),
+        ("31/02/00", None),
+        ("", None),
+    ],
+)
+def test_read_metadata_le_a_data_de_fundacao_pelo_contrato(
+    texto: str, esperado: dt.date | None
+) -> None:
+    from inmet_fetcher.reader import read_metadata
+
+    csv = make_station_csv(data_fundacao=texto, data_rows=ROWS_NEW)
+    assert read_metadata(csv)["data_fundacao"] == esperado

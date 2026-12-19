@@ -152,22 +152,6 @@ def _parse_float(s: str) -> float | None:
         return None
 
 
-def _foundation_iso(text: str) -> str:
-    """Data de fundação em ``AAAA-MM-DD``; texto que não casa fica como veio.
-
-    O contrato lê ``AAAA-MM-DD``; o ano de dois dígitos (``07/05/00``) não tem
-    formato no motor, então é normalizado aqui, com o pivô do ``%y`` do Python.
-    """
-    text = text.strip()
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
-        return text
-    if re.fullmatch(r"\d{2}/\d{2}/\d{4}", text):
-        return dt.datetime.strptime(text, "%d/%m/%Y").date().isoformat()
-    if re.fullmatch(r"\d{2}/\d{2}/\d{2}", text):
-        return dt.datetime.strptime(text, "%d/%m/%y").date().isoformat()
-    return text
-
-
 def _metadata_text(lines: list[str]) -> dict[str, str]:
     """Os oito metadados do topo do CSV como texto, sob o rótulo canônico."""
     rows = list(csv.reader(lines, delimiter=";"))
@@ -181,15 +165,31 @@ def _metadata_text(lines: list[str]) -> dict[str, str]:
                 f"Metadado {label!r} esperado, veio {row[0] if row else ''!r}"
             )
         meta[label] = row[1] if len(row) > 1 else ""
-    meta[_L_FUNDACAO] = _foundation_iso(meta[_L_FUNDACAO])
+    # A data de fundação segue como o arquivo a escreve (AAAA-MM-DD ou DD/MM/AA): o
+    # contrato a lê (formatos ymd e dmy2, com o pivô declarado).
+    meta[_L_FUNDACAO] = meta[_L_FUNDACAO].strip()
     return meta
+
+
+def _data_fundacao(text: str) -> dt.date | None:
+    """Data de fundação lida pelo contrato (``ymd`` e ``dmy2``), uma só linha.
+
+    Raises:
+        ValueError: Se o texto não é uma data de nenhum dos formatos do contrato.
+    """
+    from inmet_fetcher.schema import contrato
+
+    base = contrato("bdmep")
+    campo = [x for x in base.fields if x.name == "data_fundacao"]
+    partial = dataclasses.replace(base, fields=campo)
+    frame = pl.DataFrame({_L_FUNDACAO: [text]}, schema={_L_FUNDACAO: pl.String})
+    return _conform(frame, partial)["data_fundacao"][0]
 
 
 def _parse_metadata(lines: list[str]) -> dict:
     meta = _metadata_text(lines)
-    fundacao = meta[_L_FUNDACAO]
     try:
-        data_fundacao = dt.date.fromisoformat(fundacao)
+        data_fundacao = _data_fundacao(meta[_L_FUNDACAO])
     except ValueError:
         data_fundacao = None
     return {

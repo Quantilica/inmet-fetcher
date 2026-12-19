@@ -9,7 +9,7 @@
 
 [dataset]
 id = "bdmep"
-contract_version = 2
+contract_version = 3
 colunas_extras = "erro"
 max_invalid_frac = 0.0
 
@@ -75,9 +75,10 @@ descricao = "Altitude da estação acima do nível do mar. Nula quando o arquivo
 nome = "data_fundacao"
 nome_na_fonte = ["DATA DE FUNDACAO:", "DATA DE FUNDAÇÃO:", "DATA DE FUNDAÇÃO (YYYY-MM-DD):"]
 tipo = "date"
-formato = "ymd"
+formato = ["ymd", "dmy", "dmy2"]
+pivo_ano = 69
 obrigatoria = true
-descricao = "Data de fundação da estação. A fonte a escreve como AAAA-MM-DD até 2018 e como DD/MM/AA (ano de dois dígitos) depois; o conversor normaliza o ano de dois dígitos para ISO antes do contrato (00 a 68 valem 2000 a 2068; 69 a 99, 1969 a 1999)."
+descricao = "Data de fundação da estação. A fonte a escreve como AAAA-MM-DD até 2018 e como DD/MM/AA (ano de dois dígitos) depois; o contrato lê os dois (formatos ymd e dmy2, e dmy para o ano de quatro dígitos), e o ano de dois dígitos vale 2000 a 2068 de 00 a 68 e 1969 a 1999 de 69 a 99 (pivo_ano = 69)."
 
 [[coluna]]
 nome = "data_hora_observacao"
