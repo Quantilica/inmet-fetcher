@@ -125,6 +125,19 @@ def _fora_do_ar(chamadas: list[str]) -> Any:
     return handler
 
 
+def _sem_get(chamadas: list[str]) -> list[str]:
+    """As requisições que não são GET, na ordem.
+
+    A partir do ``quantilica-core`` 0.39 o ``download_with_manifest`` não aborta
+    mais quando só o HEAD de frescor falha de vez: segue para o GET, e o erro que
+    vale é o do GET (antes, o HEAD esgotado levantava ``RetryError`` e o GET nem
+    saía). Os testes abaixo valem para as duas versões: o que importa é o orçamento
+    de HEADs; um GET, se houver, só vem depois deles.
+    """
+    assert set(chamadas) <= {"HEAD", "GET"}
+    return [m for m in chamadas if m != "GET"]
+
+
 def test_fonte_fora_do_ar_no_sync_head_nao_aborta_e_download_decide(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -135,7 +148,8 @@ def test_fonte_fora_do_ar_no_sync_head_nao_aborta_e_download_decide(
     with pytest.raises(RetryError):
         fetcher.download_entry(ENTRY, tmp_path)
     # 1 HEAD da sonda (limitado por attempts=1) + 1 HEAD do download_with_manifest
-    assert chamadas == ["HEAD", "HEAD"]
+    # (+ o GET, que o core >= 0.39 tenta quando o HEAD de frescor esgota)
+    assert _sem_get(chamadas) == ["HEAD", "HEAD"]
 
     # Quando só os HEADs do probe inicial falham mas o transporte responde depois, baixa
     chamadas.clear()
@@ -170,7 +184,7 @@ def test_fonte_fora_do_ar_no_sync_head_nao_aborta_e_download_decide(
     done, total, errors = fetcher.download_datasets([ENTRY], tmp_path, workers=1)
     assert (done, total) == (0, 1)
     assert [e[0] for e in errors] == ["bdmep-2026"]
-    assert chamadas == ["HEAD", "HEAD"]
+    assert _sem_get(chamadas) == ["HEAD", "HEAD"]
 
 
 def test_fonte_fora_do_ar_o_check_termina_curto_e_o_sync_do_plano_acusa(
@@ -210,7 +224,7 @@ def test_fonte_fora_do_ar_o_check_termina_curto_e_o_sync_do_plano_acusa(
     a_baixar = [fetcher.entry_from_plan(dict(i.entry)) for i in plano.items[:2]]
     done, total, errors = fetcher.download_datasets(a_baixar, tmp_path, workers=1)
     assert (done, total, len(errors)) == (0, 2, 2)
-    assert chamadas == ["HEAD"] * 4
+    assert _sem_get(chamadas) == ["HEAD"] * 4
 
 
 def test_soluco_de_conexao_nao_derruba_o_check(
