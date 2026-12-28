@@ -5,7 +5,7 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [0.9.0] - 2026-12-28
 
 ### Adicionado
 
@@ -18,12 +18,14 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - `read()`, `read_zipfile()`, `read_station_data()` e `read_metadata()` devolvem os nomes e os tipos do contrato (mesma mudança acima); um valor que não é número continua levantando `ValueError`, agora com a mensagem do motor de conversão (coluna, contagem e exemplos). `BDMEP_CONTRACT` passa a ser o contrato lido do TOML.
 - A `altitude` com o texto `F` ou `NULL` (que a fonte escreve em alguns arquivos) é declarada como nula no contrato, em vez de ficar nula por falha silenciosa de conversão.
 - O leitor passa a entregar texto ao conversor (`read_zipfile_text`): `Data` e `Hora UTC` viram um instante ISO e a data de fundação com ano de dois dígitos é normalizada; os tipos vêm do contrato. Um rótulo de metadado que não é o esperado na posição falha a conversão (antes, o metadado era lido só pela posição).
-- O extra `analysis` passa a depender de um `quantilica-analytics` (e de um `quantilica-core`) com contrato de colunas tipado (`DataContract.from_toml`, `SCHEMA_VERSION`); os pisos de versão são fixados na release.
+- O extra `analysis` passa a depender de um `quantilica-analytics` (e de um `quantilica-core`) com contrato de colunas tipado (`DataContract.from_toml`, `SCHEMA_VERSION`): os pisos são `quantilica-analytics>=0.24.0` e `quantilica-core>=0.38.0`.
 - A mensagem de erro de conversão de um arquivo passa a ter todas as linhas do erro do motor (antes, só a primeira), para que a coluna que falhou apareça.
-
-- **`data_fundacao` passa a ser lida pelo contrato, inclusive com o ano de dois dígitos.** A data de fundação da estação (`DD/MM/AA` desde o ZIP de 2019, `AAAA-MM-DD` antes) deixa de ser normalizada para ISO pelo leitor: o contrato declara `formato = ["ymd", "dmy", "dmy2"]` com `pivo_ano = 69` (00 a 68 valem 2000 a 2068; 69 a 99, 1969 a 1999, a mesma regra de antes). O resultado no Parquet é o mesmo, e uma data impossível (`31/02/00`) continua derrubando o ano; `read_metadata()` devolve `None` para ela, como antes. `contract_version` do `bdmep` sobe para 3, o que reconverte o dataset sem `--force`. Requer um `quantilica-analytics` com o formato `dmy2` e `pivo_ano` (o piso é fixado na release).
-
-- Piso de `quantilica-analytics` no extra `analysis` sobe de 0.5.0 para 0.16.0: o código usa a API de lake das versões recentes (`origin_matches`, `LakeWriter`), que o piso antigo não garantia.
+- **`data_fundacao` passa a ser lida pelo contrato, inclusive com o ano de dois dígitos.** A data de fundação da estação (`DD/MM/AA` desde o ZIP de 2019, `AAAA-MM-DD` antes) deixa de ser normalizada para ISO pelo leitor: o contrato declara `formato = ["ymd", "dmy", "dmy2"]` com `pivo_ano = 69` (00 a 68 valem 2000 a 2068; 69 a 99, 1969 a 1999, a mesma regra de antes). O resultado no Parquet é o mesmo, e uma data impossível (`31/02/00`) continua derrubando o ano; `read_metadata()` devolve `None` para ela, como antes. `contract_version` do `bdmep` sobe para 3, o que reconverte o dataset sem `--force`. Requer um `quantilica-analytics` com o formato `dmy2` e `pivo_ano` (0.24.0).
+- Pisos de dependência: `quantilica-analytics` do extra `analysis` sobe de 0.5.0 para 0.24.0 (contrato de colunas tipado, `origin_matches`, `LakeWriter`, formato de data `dmy2`), `quantilica-core` sobe de 0.19.0 para 0.38.0 e, no grupo `dev`, `quantilica-cli` sobe de 0.30.2 para 0.33.0 (a partir dela o HEAD de frescor sem conexão deixa de derrubar o download no `sync`). A suíte passa com as menores versões permitidas.
+- O índice próprio do pacote passa a vir antes do PyPI na resolução do `uv`: o que o índice hospeda vem só dele (um homônimo registrado no PyPI não é escolhido) e o que ele não hospeda cai no PyPI.
+- Publicação: a tag precisa ser a versão do `pyproject.toml` e a suíte (matriz completa, `pyright` bloqueante) tem de passar antes de compilar e publicar; o build atesta a procedência (SLSA) de wheel e sdist e publica o `METADATA` do wheel (PEP 658).
+- CI: a suíte chama o workflow de testes compartilhado, com Python 3.14 na matriz e `pyright` bloqueante; o `ruff` ganha teto de complexidade (o código que já passava do limite fica listado e a lista só diminui); os hooks de `pre-commit` e `pre-push` usam o `ruff` já instalado, sem `uv run`.
+- README atualizado (instalação, CLI e API).
 
 ## [0.8.1] - 2026-11-28
 
