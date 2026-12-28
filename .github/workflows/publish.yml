@@ -56,8 +56,6 @@ jobs:
       python-versions: '["3.12","3.13","3.14"]'
       extras: "analysis"
       pyright: blocking
-      # Exceção temporária: piso de dependência marcado PENDENTE no pyproject.toml
-      piso: informative
 
   build:
     name: Build & attest
