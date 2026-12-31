@@ -8,11 +8,9 @@ horárias, o instante da observação e os metadados da estação). É lido por
 
 from __future__ import annotations
 
-from functools import cache
-from importlib import resources
-
 try:
     import polars  # noqa: F401  (o extra 'analysis' é o do contrato tipado)
+    from quantilica.analytics.lake_comum import load_packaged_contract
     from quantilica.analytics.schema import DataContract
 except ImportError as exc:
     raise ImportError(
@@ -22,11 +20,8 @@ except ImportError as exc:
     ) from exc
 
 CONTRACTS_PACKAGE = "inmet_fetcher"
-CONTRACTS_DIR = "contratos"
-CONTRACT_SUFFIX = ".columns.toml"
 
 
-@cache
 def contrato(dataset_id: str) -> DataContract:
     """Contrato de colunas empacotado de ``dataset_id`` (em cache).
 
@@ -37,16 +32,7 @@ def contrato(dataset_id: str) -> DataContract:
         FileNotFoundError: O dataset não tem contrato empacotado.
         ContratoInvalido: O contrato quebra as regras de um contrato tipado.
     """
-    resource = (
-        resources.files(CONTRACTS_PACKAGE)
-        / CONTRACTS_DIR
-        / f"{dataset_id}{CONTRACT_SUFFIX}"
-    )
-    if not resource.is_file():
-        raise FileNotFoundError(
-            f"sem contrato de colunas empacotado para {dataset_id!r}"
-        )
-    return DataContract.from_toml(resource.read_text(encoding="utf-8"))
+    return load_packaged_contract(CONTRACTS_PACKAGE, dataset_id)
 
 
 BDMEP_CONTRACT = contrato("bdmep")

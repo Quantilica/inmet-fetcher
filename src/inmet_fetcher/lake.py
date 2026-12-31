@@ -10,12 +10,17 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass, field
 from pathlib import Path
 
 try:
     import polars as pl
-    from quantilica.analytics.lake import LakeError, LakeWriter, origin_matches
+    from quantilica.analytics.lake import (
+        ConvertResult,
+        LakeError,
+        LakeWriter,
+        origin_matches,
+    )
+    from quantilica.analytics.lake_comum import one_line
     from quantilica.core.lake import (
         SCHEMA_VERSION,
         DatasetDescriptor,
@@ -46,24 +51,8 @@ PARTITION_TYPES = partition_types_for(PARTITION_KEYS)
 _YEAR = re.compile(r"(?:^|[-_@])(?P<year>(?:19|20)\d{2})(?:[-_@.]|$)")
 
 
-def _one_line(exc: BaseException, limit: int = 900) -> str:
-    """A mensagem de erro em uma linha, para a falha de cast manter coluna e exemplos.
-
-    O motor lista as colunas nas linhas depois da primeira; ficar só com a primeira
-    esconderia qual coluna quebrou.
-    """
-    parts = [line.strip() for line in str(exc).splitlines() if line.strip()]
-    text = " ".join(parts) if parts else repr(exc)
-    return text if len(text) <= limit else text[: limit - 1] + "…"
-
-
-@dataclass
-class ConvertResult:
-    """Counts of a conversion run; ``errors`` holds one message per failure."""
-
-    converted: int = 0
-    skipped: int = 0
-    errors: list[str] = field(default_factory=list)
+#: Corte, em caracteres, da mensagem de erro no relatório da conversão.
+ERROR_LIMIT = 900
 
 
 def year_from_path(path: Path) -> str | None:
@@ -205,7 +194,7 @@ class LakeConverter:
                     converter=f"inmet-fetcher {__version__}",
                 )
             except (LakeError, OSError, pl.exceptions.PolarsError, Exception) as exc:
-                result.errors.append(f"{path.name}: {_one_line(exc)}")
+                result.errors.append(f"{path.name}: {one_line(exc, ERROR_LIMIT)}")
                 continue
 
             if written.status == "skipped":
